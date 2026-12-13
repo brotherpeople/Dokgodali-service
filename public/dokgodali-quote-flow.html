@@ -1480,7 +1480,7 @@ function renderInvoice(){
 
     <div class="inv-meta">
       <div class="inv-customer">
-        <div style="font-weight:700;margin-bottom:4px;">${state.customer.name || '고객'} 님 귀하</div>
+        <div style="font-weight: var(--fw-bold);margin-bottom:4px;">${state.customer.name || '고객'} 님 귀하</div>
         <div>${originAddr}</div>
         <div>${[state.customer.phone, state.customer.email].filter(Boolean).join(' · ')}</div>
       </div>

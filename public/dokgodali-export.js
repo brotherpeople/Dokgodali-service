@@ -1,7 +1,7 @@
 /* 배송 요청 → 대량등록 엑셀 행 (reference/1-2. 대량등록_엑셀업로드_김선영_261005.xlsx 형식).
    품목 1개가 1행이고, 박스마다 묶음번호가 하나씩 붙는다. 열 순서와 헤더 문구는 샘플과 똑같이 둔다.
    클라이언트 확인 전 기본값: 묶음번호 = 요청번호-박스번호(Q1), 자동결제 2·통관구분 1(Q2),
-   통관품목 번호 빈칸(Q3), 합계 = 신청서의 합계금액 칸(단가×수량을 고객이 적은 값, 11/24부터) 그대로.
+   통관품목 번호 = 품명을 customs_keywords와 맞춰 찾은 번호(못 찾으면 빈칸, matchCustomsCode), 합계 = 신청서의 합계금액 칸(단가×수량을 고객이 적은 값, 11/24부터) 그대로.
    서식(글꼴·색·너비·높이·틀 고정)은 참고 엑셀과 같게 하려고 템플릿 파일에 값만 채운다 (fillTemplate).
    브라우저에서는 window.DokgodaliExport, Node(테스트)에서는 module.exports로 쓴다. */
 (function (root) {
@@ -44,7 +44,23 @@
         return [base, text(zip), 'South Korea'].filter(Boolean).join(', ');
     };
 
-    function toRows(request) {
+    // 품명(영문)에서 키워드를 찾아 통관품목 번호를 고른다. 여러 개 걸리면 가장 긴 키워드
+    // ('polo shirt'가 'shirt'보다 우선). 단어 단위로만 맞추고 복수형(s, es)도 받는다.
+    // keywords: [{ keyword: 't-shirt', code: 551 }] (keyword는 소문자)
+    function matchCustomsCode(name, keywords) {
+        const n = ` ${text(name).toLowerCase().replace(/[^a-z0-9\-]+/g, ' ')} `;
+        let best = null;
+        (keywords || []).forEach((k) => {
+            const kw = text(k.keyword).toLowerCase();
+            if (!kw || (best && best.keyword.length >= kw.length)) return;
+            const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, ' ');
+            if (new RegExp(`[ ]${esc}(s|es)?[ ]`).test(n)) best = { keyword: kw, code: k.code };
+        });
+        return best;
+    }
+
+    // options.keywords가 있으면 O열(통관품목 번호)을 채운다.
+    function toRows(request, options = {}) {
         const p = (request && request.payload) || {};
         if (p.deliveryUndecided) throw new Error('delivery_undecided');
         const isMoving = ['moving', 'import'].includes(p.movingStatus);
@@ -71,8 +87,11 @@
             ];
             return (box.items || []).map((it) => {
                 const qty = Number(it.quantity) || 0;
+                const match = matchCustomsCode(it.nameEn, options.keywords);
+                const row = [...head];
+                row[14] = match ? String(match.code) : '';
                 return [
-                    ...head,
+                    ...row,
                     text(it.nameEn),
                     orDash(it.brand),
                     orDash(it.color),
@@ -104,7 +123,7 @@
         });
     }
 
-    const api = { HEADERS, toRows, fillTemplate };
+    const api = { HEADERS, toRows, fillTemplate, matchCustomsCode };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.DokgodaliExport = api;
 })(typeof window !== 'undefined' ? window : globalThis);
