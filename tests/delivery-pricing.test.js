@@ -10,12 +10,13 @@ test('중량 올림: 30kg 이하 0.5kg, 초과 1kg 단위', () => {
     assert.equal(P.roundWeight(10.5), 10.5);
     assert.equal(P.roundWeight(10.6), 11);
     assert.equal(P.roundWeight(30), 30);
-    assert.equal(P.roundWeight(30.2), 31);
+    assert.equal(P.roundWeight(30.2), 30.5);
+    assert.equal(P.roundWeight(33.4), 33.5);
     assert.equal(P.roundWeight(0.1), 0.5);
 });
 
-test('치수는 1cm 단위 올림', () => {
-    assert.deepEqual(P.roundDimensions(box(79.3, 40, 40.01, 1)), [80, 40, 41]);
+test('치수는 0.5cm 단위 올림', () => {
+    assert.deepEqual(P.roundDimensions(box(79.3, 40, 20.1, 1)), [79.5, 40, 20.5]);
 });
 
 test('기본 운임이 요금표와 일치', () => {
@@ -32,7 +33,8 @@ test('청구 중량: 부피 무게(÷6000)와 실중량 중 큰 값, 최소 1kg'
 test('OVER SIZE 경계: 세 변 합 140cm, 한 변 80cm', () => {
     assert.equal(P.quoteBox(box(50, 45, 44, 5)).isOversize, false); // 139
     assert.equal(P.quoteBox(box(50, 45, 45, 5)).isOversize, true); // 140
-    assert.equal(P.quoteBox(box(79.3, 10, 10, 5)).isOversize, true); // 80으로 올림
+    assert.equal(P.quoteBox(box(79.6, 10, 10, 5)).isOversize, true); // 80으로 올림
+    assert.equal(P.quoteBox(box(79.3, 10, 10, 5)).isOversize, false); // 79.5
     assert.equal(P.quoteBox(box(79, 10, 10, 5)).oversize, 0);
 });
 
@@ -46,7 +48,7 @@ test('OVER WEIGHT: 20kg 이상 €20, 30kg 초과분 1kg당 €1', () => {
     assert.equal(P.quoteBox(box(40, 30, 30, 19.6)).overweight, 20); // 올림 후 20kg → 해당 (클라이언트 확인 #15)
     assert.equal(P.quoteBox(box(40, 30, 30, 19.4)).overweight, 0);
     assert.equal(P.quoteBox(box(40, 30, 30, 20)).overweight, 20);
-    assert.equal(P.quoteBox(box(40, 30, 30, 32.4)).overweight, 23); // 33kg
+    assert.equal(P.quoteBox(box(40, 30, 30, 32.4)).overweight, 22.5); // 32.5kg
 });
 
 test('OVER SIZE와 OVER WEIGHT 중복 시 합산', () => {
@@ -70,14 +72,15 @@ test('주문: 멀티 화물 2박스 이상 전체 박스 €3, 이삿짐 통관 
     assert.equal(two.chargeableKg, 10);
 });
 
-test('소수 치수·중량: 각 변 1cm 올림, 중량 0.5kg 유지', () => {
-    const q = P.quoteBox(box(23.5, 21.5, 11, 20.5));
-    assert.deepEqual(q.dims, [24, 22, 11]);
+test('소수 치수·중량: 각 변·중량 0.5 단위 올림', () => {
+    const q = P.quoteBox(box(23.2, 21.5, 11, 20.5));
+    assert.deepEqual(q.dims, [23.5, 21.5, 11]);
     assert.equal(q.actual, 20.5);
     assert.equal(q.isOverweight, true);
     assert.equal(q.isOversize, false);
 });
 
-test('합계 139.5cm는 올림 후 140cm로 규격 초과', () => {
-    assert.equal(P.quoteBox(box(59.5, 40, 40, 1)).isOversize, true);
+test('합계 139.5cm는 규격 이내, 139.6cm는 올림 후 140cm로 규격 초과', () => {
+    assert.equal(P.quoteBox(box(59.5, 40, 40, 1)).isOversize, false);
+    assert.equal(P.quoteBox(box(59.6, 40, 40, 1)).isOversize, true);
 });

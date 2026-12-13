@@ -35,6 +35,7 @@ test('배송 신청에서 박스마다 운임 줄과 추가 요금 줄을 만든
         ['Mehrpaketzuschlag', 2],
     ]);
     assert.strictEqual(A.totals(data.items, 0.19).gross, order.total);
+    assert.strictEqual(data.vatRate, 0); // 배송은 부가세 없음
     assert.ok(data.terms.some((t) => t.includes('{Nr}')));
     assert.ok(data.items[0].text.includes('Inhalt: 3x Jeans'));
 });

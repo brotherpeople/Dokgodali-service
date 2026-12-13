@@ -10,7 +10,6 @@
         baseFixed: 6.7,
         basePerKg: 4.3,
         minWeightKg: 1, // TODO(클라이언트 확인) #3: 1kg 미만은 1kg으로 청구
-        halfKgRoundingUpToKg: 30, // TODO(클라이언트 확인) #2: 30kg 초과는 1kg 단위 올림
         oversize: { fee: 20, sumCm: 140, sideCm: 80, freeVolumetricKg: 30, perKgOver: 1 },
         overweight: { fee: 20, actualKg: 20, freeActualKg: 30, perKgOver: 1 },
         multiBox: { minBoxes: 2, perBox: 3 }, // TODO(클라이언트 확인) #4: 전체 박스에 적용
@@ -22,16 +21,15 @@
     const EPS = 1e-9;
     const round2 = (n) => Math.round(n * 100) / 100;
 
-    // 0.5kg 미만은 0.5kg 단위로, 30kg 초과는 1kg 단위로 올림
+    // 0.5 단위 올림 (12/11 피드백: 무게·사이즈 모두. 예: 33.4 → 33.5, 20.1 → 20.5)
+    const ceilHalf = (n) => Math.ceil((Number(n) || 0) * 2 - EPS) / 2;
+
     function roundWeight(kg) {
-        const value = Number(kg) || 0;
-        if (value <= RATES.halfKgRoundingUpToKg + EPS) return Math.ceil(value * 2 - EPS) / 2;
-        return Math.ceil(value - EPS);
+        return ceilHalf(kg);
     }
 
-    // 각 변은 1cm 단위 올림
     function roundDimensions(box) {
-        return [box.length, box.width, box.height].map((cm) => Math.ceil((Number(cm) || 0) - EPS));
+        return [box.length, box.width, box.height].map(ceilHalf);
     }
 
     function volumetricWeight(box) {
