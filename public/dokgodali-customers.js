@@ -213,7 +213,7 @@ async function renderCustomersTab(force) {
         <button class="${type === 'delivery' ? 'active' : ''}" onclick="setCustomerType('delivery')">한국배송</button>
         <button class="${type === 'moving' ? 'active' : ''}" onclick="setCustomerType('moving')">이사</button>
       </div>
-      <input class="cust-input cust-search" type="search" placeholder="검색" value="${escapeHtml(cust.search)}" oninput="cust.search = this.value; renderCustomersTab(true); const el = document.querySelector('.cust-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);">
+      <input class="cust-input cust-search" type="search" placeholder="검색" value="${escapeHtml(cust.search)}" oncompositionend="this.dispatchEvent(new Event('input'))" oninput="if (event.isComposing) return; cust.search = this.value; renderCustomersTab(true); const el = document.querySelector('.cust-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);">
       ${sortChip}${filterChips}
       <span class="cust-count">${rows.length}건</span>
       ${hiddenCols.length ? `<button class="tb-btn" onclick="openHiddenMenu(this)">숨긴 열 ${hiddenCols.length}개</button>` : ''}
@@ -1221,7 +1221,7 @@ async function renderCustomsTab(force) {
   const items = customs.items.filter((it) => !q || String(it.code).includes(q) || it.name.toLowerCase().includes(q) || (kwByCode[it.code] || []).some((k) => k.keyword.includes(q)));
   root.innerHTML = `
     <div class="cust-toolbar">
-      <input class="cust-input cust-search customs-search" type="search" placeholder="번호·품목명·키워드 검색 (예: 445, 컴퓨터, mac mini)" value="${escapeHtml(customs.search)}" oninput="customs.search = this.value; renderCustomsTab(true); const el = document.querySelector('.customs-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);">
+      <input class="cust-input cust-search customs-search" type="search" placeholder="번호·품목명·키워드 검색 (예: 445, 컴퓨터, mac mini)" value="${escapeHtml(customs.search)}" oncompositionend="this.dispatchEvent(new Event('input'))" oninput="if (event.isComposing) return; customs.search = this.value; renderCustomsTab(true); const el = document.querySelector('.customs-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);">
       <div class="cust-actions"><button class="btn btn-secondary btn-sm" onclick="openCustomsItemEditor()">+ 통관품목 추가</button></div>
     </div>
     <p class="cust-help">영문 품명에 키워드가 단어 그대로 들어 있으면 그 번호를 제안합니다. 키워드는 소문자 단수형으로 적어 주세요 (예: t-shirt, mac mini).</p>
