@@ -50,7 +50,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .f-chip button { border: none; background: none; font: inherit; color: var(--sheet-sel); padding: 2px 6px; cursor: pointer; }
 .f-chip button + button { padding: 2px 6px 2px 0; }
 .tb-btn { border: 1px solid var(--sheet-line); background: var(--surface); border-radius: 4px; font: inherit; font-size: 12px; color: var(--muted); padding: 3px 8px; cursor: pointer; }
-.col-menu { width: 260px; padding: 4px 0; }
+.col-menu { width: 260px; padding: 4px 0; display: block; overflow-y: auto; }
 .cm-sec { padding: 6px 8px; border-bottom: 1px solid var(--sheet-line); display: grid; gap: 4px; }
 .cm-sec:last-child { border-bottom: none; }
 .cm-sec:empty { display: none; }
@@ -86,7 +86,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .c-stage { cursor: pointer !important; }
 .st-pop { position: absolute; z-index: 200; width: 290px; max-height: 420px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--sheet-line); border-radius: 6px; box-shadow: 0 6px 24px rgba(15, 15, 20, .14); font-size: 13px; }
 .st-pop .st-search { margin: 8px; }
-.st-list { overflow-y: auto; padding: 0 4px 6px; }
+.st-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 6px; } /* min-height 0: 팝업 높이 안에서 스크롤 */
 .st-group { font-size: 11px; color: var(--faint); padding: 8px 6px 2px; }
 .st-opt { display: flex; align-items: center; border-radius: 4px; }
 .st-opt:hover, .st-opt.is-current { background: var(--surface-subtle); }

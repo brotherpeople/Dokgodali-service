@@ -407,19 +407,29 @@ async function deleteCustomerRow(id) {
 }
 
 // ---- 진행상태 목록 (노션의 선택 속성처럼) ----
-function openStagePop(td) {
+// 팝업을 화면 안에 둔다: 아래 공간이 모자라면 위로 열고, 높이는 남은 공간까지만 (넘치면 안에서 스크롤)
+function custPlacePop(pop, anchor) {
+  const rect = anchor.getBoundingClientRect();
+  const below = window.innerHeight - rect.bottom - 8;
+  const above = rect.top - 8;
+  const up = below < 300 && above > below;
+  pop.style.maxHeight = Math.min(440, up ? above : below) + 'px';
+  pop.style.left = Math.max(window.scrollX + 4, Math.min(rect.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8)) + 'px';
+  pop.style.top = (up ? rect.top + window.scrollY - 2 - pop.offsetHeight : rect.bottom + window.scrollY + 2) + 'px';
+}
+
+// anchor: 진행상태 칸(td) 또는 열 메뉴의 '상태 목록 편집'(이때는 고르지 않고 편집만)
+function openStagePop(anchor, editOnly) {
   closeStagePop(true);
-  cust.pop = td.dataset.id;
+  cust.pop = editOnly ? '__edit' : anchor.dataset.id;
   cust.popEdit = null;
   cust.popQuery = '';
   const pop = document.createElement('div');
   pop.id = 'st-pop';
   pop.className = 'st-pop';
   document.body.append(pop);
-  const rect = td.getBoundingClientRect();
-  pop.style.left = Math.min(rect.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - 300) + 'px';
-  pop.style.top = rect.bottom + window.scrollY + 2 + 'px';
   renderStagePop();
+  custPlacePop(pop, anchor);
   setTimeout(() => document.addEventListener('mousedown', stagePopOutside), 0);
 }
 function stagePopOutside(e) {
@@ -440,6 +450,7 @@ function closeStagePop(silent) {
 function renderStagePop() {
   const pop = document.getElementById('st-pop');
   if (!pop) return;
+  const listScroll = pop.querySelector('.st-list')?.scrollTop || 0; // 다시 그려도 목록 위치 유지
   const r = state.requests.find((x) => x.id === cust.pop);
   const q = cust.popQuery.trim();
   const ql = q.toLowerCase();
@@ -479,9 +490,11 @@ function renderStagePop() {
       else if (first) pickStage(first.id);
     }
   });
-  if (!cust.popEdit) search.focus();
+  pop.querySelector('.st-list').scrollTop = listScroll;
+  if (!cust.popEdit) search.focus({ preventScroll: true });
 }
 async function pickStage(stageId) {
+  if (cust.pop === '__edit') return; // 편집만 하는 목록
   const id = cust.pop;
   closeStagePop(true);
   const { error } = await sb.from('requests').update({ stage_id: stageId }).eq('id', id);
@@ -497,6 +510,7 @@ async function createStage(grp) {
   const { data, error } = await sb.from('request_stages').insert({ type: cust.type, grp, name, sort }).select().single();
   if (error) return uiAlert('추가 오류: ' + error.message);
   await loadCustomerMeta();
+  if (cust.pop === '__edit') { cust.popQuery = ''; renderStagePop(); return; }
   await pickStage(data.id);
 }
 async function saveStageName(id) {
@@ -625,6 +639,7 @@ function custPopAt(anchor, id) {
   const rect = anchor.getBoundingClientRect();
   pop.style.left = Math.min(rect.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - 270) + 'px';
   pop.style.top = rect.bottom + window.scrollY + 2 + 'px';
+  pop.style.maxHeight = Math.max(200, window.innerHeight - rect.bottom - 10) + 'px';
   setTimeout(() => document.addEventListener('mousedown', colMenuOutside), 0);
   return pop;
 }
@@ -674,7 +689,8 @@ function openColMenu(key) {
       ${fixed ? '' : `<button class="cm-icon" title="열 숨기기" onclick="hideColumn(${jsArg(key)})">${CUST_ICONS.eyeOff}</button>`}
       ${col.custom ? `<button class="cm-icon cm-danger" title="열 삭제" onclick="deleteCustomColumn(${jsArg(key)})">${CUST_ICONS.trash}</button>` : ''}
     </div>
-    ${col.readonly && key !== '__link' ? '' : `<div class="cm-sec"><div class="cm-label">필터</div>${filterHtml}</div>`}`;
+    ${col.readonly && key !== '__link' ? '' : `<div class="cm-sec"><div class="cm-label">필터</div>${filterHtml}</div>`}
+    ${key === '__stage' ? `<div class="cm-sec"><button onclick="openStageEditor()">상태 목록 편집</button></div>` : ''}`;
   const dates = [pop.querySelector('.cm-from'), pop.querySelector('.cm-to')];
   if (dates[0]) dates.forEach((el) => el.addEventListener('change', () => setColFilter(key, { from: dates[0].value, to: dates[1].value }, true)));
   const name = pop.querySelector('.cm-name');
@@ -696,6 +712,11 @@ function openColMenu(key) {
 }
 
 // dir가 null이면 정렬 해제 (같은 화살표를 한 번 더 누를 때)
+function openStageEditor() {
+  const th = document.querySelector('#cust-sheet th[data-col="__stage"]');
+  closeColMenu(true);
+  openStagePop(th, true);
+}
 function setColSort(key, dir) {
   const view = custView();
   view.sort = key && dir ? { key, dir } : null;
