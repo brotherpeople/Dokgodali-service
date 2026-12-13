@@ -416,6 +416,19 @@ alter table case_counters enable row level security;
 drop policy if exists "관리자만 번호 카운터" on case_counters;
 create policy "관리자만 번호 카운터" on case_counters for all to authenticated using (is_admin()) with check (is_admin());
 
+-- 시트 설정 (배송·이사별, 관리자끼리 공유): 열 폭, 열 이름 변경, 추가한 열, 숨긴 열.
+--   config 예: {"widths": {"name": 180}, "labels": {"note": "메모"}, "columns": [{"key": "c_1702", "label": "택배사", "kind": "text"}], "hidden": ["ffmDate"]}
+--   추가한 열의 값은 requests.admin_fields[key]에 저장된다.
+create table if not exists sheet_settings (
+  type text primary key check (type in ('moving', 'delivery')),
+  config jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+insert into sheet_settings (type) values ('delivery'), ('moving') on conflict (type) do nothing;
+alter table sheet_settings enable row level security;
+drop policy if exists "관리자만 시트 설정" on sheet_settings;
+create policy "관리자만 시트 설정" on sheet_settings for all to authenticated using (is_admin()) with check (is_admin());
+
 -- 관리자가 직접 추가한 건(id가 man-으로 시작)만 지울 수 있다
 drop policy if exists "관리자만 직접 추가한 건 삭제" on requests;
 create policy "관리자만 직접 추가한 건 삭제" on requests for delete to authenticated using (is_admin() and id like 'man-%');

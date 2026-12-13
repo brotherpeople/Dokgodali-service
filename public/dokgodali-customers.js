@@ -50,10 +50,33 @@ const cust = {
   popEdit: null, // 목록에서 고치는 중인 상태 id
   popQuery: '',
   busy: false,
+  settings: { delivery: {}, moving: {} }, // sheet_settings.config (열 폭·이름·추가한 열·숨긴 열, 관리자 공유)
+  view: JSON.parse(localStorage.getItem('dokgodali-sheet-view') || '{}'), // 정렬·필터 (이 브라우저에만)
+  menu: null, // 열 메뉴가 열린 열 key
 };
+const CUST_DEFAULT_WIDTH = { __case: 110, name: 160, __stage: 190, date: 115, wide: 260, other: 130 };
+const custView = (type = cust.type) => (cust.view[type] = cust.view[type] || { sort: null, filters: {} });
+const saveCustView = () => localStorage.setItem('dokgodali-sheet-view', JSON.stringify(cust.view));
 
 const custPayload = (r) => r.payload || {};
-const custCols = (type) => [{ key: '__case', label: type === 'delivery' ? '박스 번호' : '고객번호' }, ...CUST_COLUMNS[type]];
+// 모든 열 (숨긴 열 포함): 기본 열 + 관리자가 추가한 열. 열 이름은 바꾼 이름이 우선.
+function custAllCols(type = cust.type) {
+  const conf = cust.settings[type] || {};
+  const labels = conf.labels || {};
+  const base = [{ key: '__case', label: type === 'delivery' ? '박스 번호' : '고객번호' }, ...CUST_COLUMNS[type]];
+  const extra = (conf.columns || []).map((c) => ({ key: c.key, label: c.label, type: c.kind === 'date' ? 'date' : undefined, custom: true }));
+  return [...base, ...extra].map((c) => ({ ...c, label: labels[c.key] || c.label }));
+}
+const custCols = (type = cust.type) => custAllCols(type).filter((c) => !((cust.settings[type] || {}).hidden || []).includes(c.key));
+function custWidth(c) {
+  const w = ((cust.settings[cust.type] || {}).widths || {})[c.key];
+  if (w) return w;
+  return CUST_DEFAULT_WIDTH[c.key] || (c.type === 'date' ? CUST_DEFAULT_WIDTH.date : c.wide ? CUST_DEFAULT_WIDTH.wide : CUST_DEFAULT_WIDTH.other);
+}
+async function saveSheetSettings(type = cust.type) {
+  const { error } = await sb.from('sheet_settings').upsert({ type, config: cust.settings[type] || {}, updated_at: new Date().toISOString() });
+  if (error) uiAlert('열 설정 저장 오류: ' + error.message);
+}
 function custAuto(r, col) {
   return col.auto ? String(col.auto(r, custPayload(r)) ?? '') : '';
 }
@@ -65,14 +88,15 @@ function custValue(r, col) {
 }
 const custEmail = (r) => custValue(r, { key: 'email', auto: (x) => x.customer_email }).trim().toLowerCase();
 const custGroupIndex = (g) => Object.keys(CUST_GROUPS).indexOf(g);
-const custStages = (type) => cust.stages.filter((s) => s.type === type).sort((a, b) => custGroupIndex(a.grp) - custGroupIndex(b.grp) || a.sort - b.sort || a.id - b.id);
+const custStages = (type = cust.type) => cust.stages.filter((s) => s.type === type).sort((a, b) => custGroupIndex(a.grp) - custGroupIndex(b.grp) || a.sort - b.sort || a.id - b.id);
 const custDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.replace(/^(\d{4})-0?(\d+)-0?(\d+)$/, '$1. $2. $3.') : v);
 const custRowsCache = { list: [] };
 
 async function loadCustomerMeta() {
-  const { data, error } = await sb.from('request_stages').select('*');
+  const [{ data, error }, settings] = await Promise.all([sb.from('request_stages').select('*'), sb.from('sheet_settings').select('*')]);
   if (error) throw new Error(error.message);
   cust.stages = (data || []).filter((s) => s.active !== false);
+  (settings.data || []).forEach((row) => (cust.settings[row.type] = row.config || {}));
   cust.loaded = true;
 }
 
@@ -80,16 +104,35 @@ function custRows() {
   const type = cust.type;
   const stageById = Object.fromEntries(cust.stages.map((s) => [s.id, s]));
   const q = cust.search.trim().toLowerCase();
-  return state.requests
+  const view = custView();
+  const cols = custAllCols(type);
+  const colOf = (key) => cols.find((c) => c.key === key);
+  const stageRank = (r) => { const s = stageById[r.stage_id]; return s ? custGroupIndex(s.grp) * 100000 + s.sort : 1e9; };
+  const caseRank = (r) => (r.case_start == null ? 1e9 : r.case_start);
+  let rows = state.requests
     .filter((r) => r.type === type)
-    .filter((r) => {
-      if (!cust.stageFilter) return true;
-      const s = stageById[r.stage_id];
-      return cust.stageFilter.startsWith('grp:') ? s && s.grp === cust.stageFilter.slice(4) : String(r.stage_id) === cust.stageFilter;
-    })
-    .filter((r) => !q || custCols(type).some((c) => custValue(r, c).toLowerCase().includes(q)) || custEmail(r).includes(q))
-    // 엑셀·노션처럼 번호 오름차순 (번호 없는 건 맨 아래, 들어온 순)
-    .sort((a, b) => (a.case_start == null) - (b.case_start == null) || (a.case_start || 0) - (b.case_start || 0) || String(a.created_at).localeCompare(String(b.created_at)));
+    .filter((r) => !q || cols.some((c) => custValue(r, c).toLowerCase().includes(q)) || custEmail(r).includes(q) || (stageById[r.stage_id]?.name || '').toLowerCase().includes(q));
+  // 열 필터: 진행상태는 고른 상태들 중 하나, 나머지는 글자 포함 (빈 칸만 보기: '(빈 칸)')
+  Object.entries(view.filters || {}).forEach(([key, f]) => {
+    if (key === '__stage') {
+      if (Array.isArray(f) && f.length) rows = rows.filter((r) => f.includes(r.stage_id == null ? 'none' : r.stage_id));
+      return;
+    }
+    const col = colOf(key);
+    const t = String(f || '').trim().toLowerCase();
+    if (!col || !t) return;
+    rows = rows.filter((r) => (t === '(빈 칸)' ? !custValue(r, col) : (col.type === 'date' ? custDate(custValue(r, col)) + ' ' + custValue(r, col) : custValue(r, col)).toLowerCase().includes(t)));
+  });
+  const sort = view.sort && colOf(view.sort.key) ? view.sort : { key: '__case', dir: 1 };
+  const col = colOf(sort.key);
+  const val = (r) => (sort.key === '__case' ? caseRank(r) : sort.key === '__stage' ? stageRank(r) : custValue(r, col).toLowerCase());
+  return rows.sort((a, b) => {
+    const va = val(a), vb = val(b);
+    // 빈 칸은 정렬 방향과 상관없이 맨 아래
+    if (va === '' || vb === '') return (va === '') - (vb === '');
+    const cmp = typeof va === 'number' ? va - vb : va.localeCompare(vb, 'ko', { numeric: true }); // 'Name 9' < 'Name 10'
+    return cmp * sort.dir || String(a.created_at).localeCompare(String(b.created_at));
+  });
 }
 
 const stageChip = (s) => (s ? `<span class="st-chip st-${s.grp}">${escapeHtml(s.name)}</span>` : '');
@@ -107,7 +150,7 @@ async function renderCustomersTab(force) {
     }
     force = true;
   }
-  if (!force && (cust.editing || cust.pop || cust.busy)) return;
+  if (!force && (cust.editing || cust.pop || cust.busy || cust.menu)) return;
   const sig = JSON.stringify([cust.type, cust.search, cust.stageFilter, cust.stages, state.requests.map((r) => [r.id, r.case_no, r.stage_id, r.admin_fields, r.payload, r.angebot_no])]);
   if (!force && sig === cust.lastSig) return;
   cust.lastSig = sig;
@@ -129,9 +172,20 @@ async function renderCustomersTab(force) {
   const linked = (r) => (byEmail[custEmail(r)] || []).filter((x) => x.id !== r.id)
     .map((x) => `${x.type === 'moving' ? '이사' : '배송'} ${x.case_no || '번호 없음'}`).join(', ');
 
-  const filterOptions = `<option value="">모든 상태</option>` + Object.entries(CUST_GROUPS).map(([grp, label]) =>
-    `<option value="grp:${grp}" ${cust.stageFilter === `grp:${grp}` ? 'selected' : ''}>${label} 전체</option>` +
-    stages.filter((s) => s.grp === grp).map((s) => `<option value="${s.id}" ${cust.stageFilter === String(s.id) ? 'selected' : ''}>　${escapeHtml(s.name)}</option>`).join('')).join('');
+  const view = custView();
+  const allCols = custAllCols(type);
+  const hiddenCols = allCols.filter((c) => !cols.some((x) => x.key === c.key));
+  const filterChips = Object.entries(view.filters || {}).map(([key, f]) => {
+    const col = allCols.find((c) => c.key === key);
+    if (!col || (Array.isArray(f) ? !f.length : !String(f || '').trim())) return '';
+    const text = Array.isArray(f) ? f.map((id) => (id === 'none' ? '(빈 칸)' : stages.find((s) => s.id === id)?.name || '')).join(', ') : f;
+    return `<span class="f-chip"><button onclick="openColMenu(${jsArg(key)})">${escapeHtml(col.label)}: ${escapeHtml(text)}</button><button title="필터 지우기" onclick="setColFilter(${jsArg(key)}, null)">×</button></span>`;
+  }).join('');
+  const sortChip = view.sort && allCols.find((c) => c.key === view.sort.key) && !(view.sort.key === '__case' && view.sort.dir === 1)
+    ? `<span class="f-chip"><button onclick="openColMenu(${jsArg(view.sort.key)})">정렬: ${escapeHtml(allCols.find((c) => c.key === view.sort.key).label)} ${view.sort.dir > 0 ? '↑' : '↓'}</button><button title="정렬 해제" onclick="setColSort(null)">×</button></span>` : '';
+  const sheetEl = document.getElementById('cust-sheet');
+  const scroll = sheetEl ? [sheetEl.scrollTop, sheetEl.scrollLeft] : null;
+  const winScroll = window.scrollY;
 
   const cell = (r, c) => {
     const sel = cust.sel && cust.sel.id === r.id && cust.sel.key === c.key ? ' is-sel' : '';
@@ -149,15 +203,20 @@ async function renderCustomersTab(force) {
         <button class="${type === 'moving' ? 'active' : ''}" onclick="setCustomerType('moving')">이사</button>
       </div>
       <input class="cust-input cust-search" type="search" placeholder="검색" value="${escapeHtml(cust.search)}" oninput="cust.search = this.value; renderCustomersTab(true); const el = document.querySelector('.cust-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);">
-      <select class="cust-input" onchange="cust.stageFilter = this.value; renderCustomersTab(true)">${filterOptions}</select>
+      ${sortChip}${filterChips}
       <span class="cust-count">${rows.length}건</span>
+      ${hiddenCols.length ? `<button class="tb-btn" onclick="openHiddenMenu(this)">숨긴 열 ${hiddenCols.length}개</button>` : ''}
     </div>
     <div class="cust-sheet" id="cust-sheet">
-      <table class="sheet">
-        <thead><tr>${cols.map((c) => `<th class="${c.wide ? 'c-wide' : ''}">${c.label}</th>`).join('')}<th>다른 신청</th><th class="c-del"></th></tr></thead>
+      <table class="sheet" style="width:${cols.reduce((sum, c) => sum + custWidth(c), 0) + 130 + 28 + 36}px">
+        <colgroup>${cols.map((c) => `<col data-col="${c.key}" style="width:${custWidth(c)}px">`).join('')}<col style="width:130px"><col style="width:28px"><col style="width:36px"></colgroup>
+        <thead><tr>${cols.map((c) => {
+          const active = (view.sort && view.sort.key === c.key && !(c.key === '__case' && view.sort.dir === 1)) || (view.filters || {})[c.key] != null && (Array.isArray(view.filters[c.key]) ? view.filters[c.key].length : String(view.filters[c.key]).trim());
+          return `<th data-col="${c.key}" class="${active ? 'is-active' : ''}"><button class="th-btn" onclick="openColMenu(${jsArg(c.key)})">${escapeHtml(c.label)}${view.sort && view.sort.key === c.key && !(c.key === '__case' && view.sort.dir === 1) ? (view.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button><span class="th-resize" data-resize="${c.key}"></span></th>`;
+        }).join('')}<th>다른 신청</th><th class="c-del"></th><th class="c-add"><button title="열 추가" onclick="addCustomColumn()">＋</button></th></tr></thead>
         <tbody>
-          ${rows.map((r) => `<tr>${cols.map((c) => cell(r, c)).join('')}<td class="c-link">${escapeHtml(linked(r))}</td><td class="c-del">${r.id.startsWith('man-') ? `<button title="이 행 삭제" onclick="deleteCustomerRow(${jsArg(r.id)})">×</button>` : ''}</td></tr>`).join('')}
-          <tr class="sheet-add"><td colspan="${cols.length + 2}"><button onclick="addCustomerRow()">＋ 새로 만들기</button></td></tr>
+          ${rows.map((r) => `<tr>${cols.map((c) => cell(r, c)).join('')}<td class="c-link">${escapeHtml(linked(r))}</td><td class="c-del">${r.id.startsWith('man-') ? `<button title="이 행 삭제" onclick="deleteCustomerRow(${jsArg(r.id)})">×</button>` : ''}</td><td class="c-add"></td></tr>`).join('')}
+          <tr class="sheet-add"><td colspan="${cols.length + 3}"><button onclick="addCustomerRow()">＋ 새로 만들기</button></td></tr>
         </tbody>
       </table>
     </div>`;
@@ -165,7 +224,13 @@ async function renderCustomersTab(force) {
   sheet.addEventListener('click', custSheetClick);
   sheet.addEventListener('dblclick', custSheetDblClick);
   sheet.addEventListener('keydown', custSheetKey);
-  if (cust.sel) {
+  sheet.addEventListener('mousedown', custResizeStart);
+  // 다시 그려도 보던 위치 그대로 (진행상태·칸 저장 후 맨 위로 튀던 문제)
+  if (scroll) [sheet.scrollTop, sheet.scrollLeft] = scroll;
+  window.scrollTo(0, winScroll);
+  // 선택 칸으로 포커스를 되돌리되, 열 메뉴·검색칸에서 입력 중이면 그대로 둔다
+  const active = document.activeElement;
+  if (cust.sel && (!active || active === document.body || sheet.contains(active))) {
     const td = custCell(cust.sel.id, cust.sel.key);
     if (td) td.focus({ preventScroll: true });
   }
@@ -233,9 +298,7 @@ function custStartEdit(td, initial) {
   custSelect(td);
   cust.editing = true;
   const current = custValue(r, col);
-  const width = td.offsetWidth;
   td.innerHTML = `<input class="cell-input" type="${col.type === 'date' ? 'date' : 'text'}" value="${escapeHtml(initial != null ? initial : current)}">`;
-  td.style.minWidth = width + 'px';
   const input = td.querySelector('input');
   input.focus();
   if (initial == null && input.type === 'text') input.select();
@@ -293,7 +356,6 @@ async function custSave(td, value) {
 
 function setCustomerType(type) {
   cust.type = type;
-  cust.stageFilter = '';
   cust.sel = null;
   renderCustomersTab(true);
 }
@@ -311,7 +373,8 @@ async function addCustomerRow() {
   if (error) return uiAlert('추가 오류: ' + error.message);
   await loadDataFromSupabase();
   cust.search = '';
-  cust.stageFilter = '';
+  custView().filters = {}; // 새 행이 필터에 가려지지 않게
+  saveCustView();
   cust.sel = { id, key: 'name' };
   await renderCustomersTab(true);
   const td = custCell(id, 'name');
@@ -455,6 +518,203 @@ async function deleteStage(id) {
   await Promise.all([loadCustomerMeta(), loadDataFromSupabase()]);
   cust.lastSig = '';
   renderStagePop();
+}
+
+// ---- 열: 폭 조절 · 메뉴(이름·정렬·필터·숨기기·삭제) · 추가 ----
+// 머리줄 오른쪽 끝을 끌어 폭을 바꾼다. 놓으면 관리자 공유 설정으로 저장.
+function custResizeStart(e) {
+  const handle = e.target.closest('[data-resize]');
+  if (!handle) return;
+  e.preventDefault();
+  const key = handle.dataset.resize;
+  const colEl = document.querySelector(`#cust-sheet col[data-col="${key}"]`);
+  const table = document.querySelector('#cust-sheet table');
+  const startX = e.clientX;
+  const startW = colEl.offsetWidth || parseInt(colEl.style.width, 10);
+  const startTable = table.offsetWidth;
+  cust.busy = true;
+  document.body.classList.add('is-resizing');
+  const move = (ev) => {
+    const w = Math.max(50, startW + ev.clientX - startX);
+    colEl.style.width = w + 'px';
+    table.style.width = startTable + (w - startW) + 'px';
+  };
+  const up = async () => {
+    document.removeEventListener('mousemove', move);
+    document.removeEventListener('mouseup', up);
+    document.body.classList.remove('is-resizing');
+    cust.busy = false;
+    const conf = (cust.settings[cust.type] = cust.settings[cust.type] || {});
+    conf.widths = { ...(conf.widths || {}), [key]: parseInt(colEl.style.width, 10) };
+    await saveSheetSettings();
+  };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+}
+
+function custPopAt(anchor, id) {
+  closeColMenu(true);
+  const pop = document.createElement('div');
+  pop.id = id;
+  pop.className = 'st-pop col-menu';
+  document.body.append(pop);
+  const rect = anchor.getBoundingClientRect();
+  pop.style.left = Math.min(rect.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - 270) + 'px';
+  pop.style.top = rect.bottom + window.scrollY + 2 + 'px';
+  setTimeout(() => document.addEventListener('mousedown', colMenuOutside), 0);
+  return pop;
+}
+function colMenuOutside(e) {
+  const pop = document.getElementById('col-menu');
+  if (pop && !pop.contains(e.target)) closeColMenu();
+}
+function closeColMenu(silent) {
+  const pop = document.getElementById('col-menu');
+  if (pop) pop.remove();
+  document.removeEventListener('mousedown', colMenuOutside);
+  const had = cust.menu;
+  cust.menu = null;
+  if (had && !silent) renderCustomersTab(true);
+}
+
+function openColMenu(key) {
+  closeStagePop(true);
+  const th = document.querySelector(`#cust-sheet th[data-col="${key}"]`) || document.querySelector('.cust-toolbar');
+  const col = custAllCols().find((c) => c.key === key);
+  if (!col) return;
+  const pop = custPopAt(th, 'col-menu');
+  cust.menu = key;
+  const view = custView();
+  const sort = view.sort && view.sort.key === key ? view.sort.dir : 0;
+  const f = (view.filters || {})[key];
+  const fixed = key === '__case' || key === 'name';
+  let filterHtml;
+  if (key === '__stage') {
+    const picked = Array.isArray(f) ? f : [];
+    filterHtml = Object.entries(CUST_GROUPS).map(([g, label]) => {
+      const list = custStages().filter((s) => s.grp === g);
+      return list.length ? `<div class="st-group">${label}</div>${list.map((s) => `<label class="cm-check"><input type="checkbox" value="${s.id}" ${picked.includes(s.id) ? 'checked' : ''}> ${stageChip(s)}</label>`).join('')}` : '';
+    }).join('') + `<label class="cm-check"><input type="checkbox" value="none" ${picked.includes('none') ? 'checked' : ''}> (빈 칸)</label>`;
+  } else {
+    filterHtml = `<input class="cust-input cm-filter" placeholder="포함하는 글자 · (빈 칸)" value="${escapeHtml(typeof f === 'string' ? f : '')}">`;
+  }
+  pop.innerHTML = `
+    <div class="cm-sec"><input class="cust-input cm-name" value="${escapeHtml(col.label)}" title="열 이름 (Enter로 저장)"></div>
+    <div class="cm-sec cm-row">
+      <button class="${sort > 0 ? 'is-on' : ''}" onclick="setColSort(${jsArg(key)}, 1)">↑ 오름차순</button>
+      <button class="${sort < 0 ? 'is-on' : ''}" onclick="setColSort(${jsArg(key)}, -1)">↓ 내림차순</button>
+    </div>
+    <div class="cm-sec"><div class="cm-label">필터</div>${filterHtml}</div>
+    <div class="cm-sec cm-row">
+      ${fixed ? '' : `<button onclick="hideColumn(${jsArg(key)})">열 숨기기</button>`}
+      ${col.custom ? `<button class="st-del" onclick="deleteCustomColumn(${jsArg(key)})">열 삭제</button>` : ''}
+    </div>`;
+  const name = pop.querySelector('.cm-name');
+  name.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') renameColumn(key, name.value);
+    if (e.key === 'Escape') closeColMenu();
+  });
+  name.addEventListener('blur', () => { if (name.value.trim() && name.value.trim() !== col.label) renameColumn(key, name.value, true); });
+  const text = pop.querySelector('.cm-filter');
+  if (text) {
+    text.addEventListener('input', () => setColFilter(key, text.value, true));
+    text.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') closeColMenu(); });
+    text.focus();
+  }
+  pop.querySelectorAll('.cm-check input').forEach((box) => box.addEventListener('change', () => {
+    const vals = [...pop.querySelectorAll('.cm-check input:checked')].map((b) => (b.value === 'none' ? 'none' : Number(b.value)));
+    setColFilter(key, vals, true);
+  }));
+}
+
+function setColSort(key, dir) {
+  const view = custView();
+  view.sort = key ? { key, dir } : null;
+  saveCustView();
+  closeColMenu(true);
+  renderCustomersTab(true);
+}
+// keepOpen: 메뉴를 연 채로 표만 다시 그린다 (입력하면서 결과를 바로 보기)
+function setColFilter(key, value, keepOpen) {
+  const view = custView();
+  view.filters = view.filters || {};
+  if (value == null || (Array.isArray(value) ? !value.length : !String(value).trim())) delete view.filters[key];
+  else view.filters[key] = value;
+  saveCustView();
+  if (keepOpen) {
+    const menu = cust.menu;
+    cust.menu = null;
+    renderCustomersTab(true);
+    cust.menu = menu;
+    return;
+  }
+  closeColMenu(true);
+  renderCustomersTab(true);
+}
+async function renameColumn(key, value, keepOpen) {
+  const label = String(value || '').trim();
+  if (!label) return;
+  const conf = (cust.settings[cust.type] = cust.settings[cust.type] || {});
+  const custom = (conf.columns || []).find((c) => c.key === key);
+  if (custom) custom.label = label;
+  else conf.labels = { ...(conf.labels || {}), [key]: label };
+  await saveSheetSettings();
+  if (!keepOpen) closeColMenu();
+}
+async function hideColumn(key) {
+  const conf = (cust.settings[cust.type] = cust.settings[cust.type] || {});
+  conf.hidden = [...new Set([...(conf.hidden || []), key])];
+  await saveSheetSettings();
+  closeColMenu();
+}
+function openHiddenMenu(btn) {
+  const conf = cust.settings[cust.type] || {};
+  const hidden = custAllCols().filter((c) => (conf.hidden || []).includes(c.key));
+  const pop = custPopAt(btn, 'col-menu');
+  cust.menu = '__hidden';
+  pop.innerHTML = `<div class="cm-sec"><div class="cm-label">숨긴 열 (눌러서 다시 보이기)</div>${hidden.map((c) => `<button class="cm-item" onclick="showColumn(${jsArg(c.key)})">${escapeHtml(c.label)}</button>`).join('')}</div>`;
+}
+async function showColumn(key) {
+  const conf = cust.settings[cust.type] || {};
+  conf.hidden = (conf.hidden || []).filter((k) => k !== key);
+  await saveSheetSettings();
+  closeColMenu();
+}
+async function addCustomColumn() {
+  const th = document.querySelector('#cust-sheet th.c-add');
+  const pop = custPopAt(th, 'col-menu');
+  cust.menu = '__add';
+  pop.innerHTML = `<div class="cm-sec"><div class="cm-label">새 열</div><input class="cust-input cm-new" placeholder="열 이름"></div>
+    <div class="cm-sec cm-row"><button onclick="createCustomColumn('text')">글자</button><button onclick="createCustomColumn('date')">날짜</button></div>`;
+  const input = pop.querySelector('.cm-new');
+  input.focus();
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') createCustomColumn('text'); if (e.key === 'Escape') closeColMenu(); });
+}
+async function createCustomColumn(kind) {
+  const label = (document.querySelector('#col-menu .cm-new')?.value || '').trim();
+  if (!label) return uiAlert('열 이름을 적어 주세요.');
+  const conf = (cust.settings[cust.type] = cust.settings[cust.type] || {});
+  conf.columns = [...(conf.columns || []), { key: 'c_' + Date.now().toString(36), label, kind }];
+  await saveSheetSettings();
+  closeColMenu();
+}
+async function deleteCustomColumn(key) {
+  const conf = cust.settings[cust.type] || {};
+  const col = (conf.columns || []).find((c) => c.key === key);
+  const pop = document.getElementById('col-menu');
+  if (pop) pop.style.visibility = 'hidden';
+  const ok = await uiConfirm(`'${col ? col.label : ''}' 열을 지웁니다. 이 열에 적은 값은 화면에서 사라집니다.`, { title: '열을 지울까요?', okText: '지우기', danger: true });
+  if (pop) pop.style.visibility = '';
+  if (!ok) return;
+  conf.columns = (conf.columns || []).filter((c) => c.key !== key);
+  conf.hidden = (conf.hidden || []).filter((k) => k !== key);
+  if (conf.widths) delete conf.widths[key];
+  const view = custView();
+  if (view.filters) delete view.filters[key];
+  if (view.sort && view.sort.key === key) view.sort = null;
+  saveCustView();
+  await saveSheetSettings();
+  closeColMenu();
 }
 
 // 통관품목 편집 창에서 쓰는 팝업

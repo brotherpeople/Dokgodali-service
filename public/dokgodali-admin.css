@@ -28,11 +28,36 @@ header .header-inner { max-width: none; padding-left: 12px; padding-right: 12px;
 
 /* 시트 */
 .cust-sheet { overflow: auto; max-height: calc(100vh - 150px); border: 1px solid var(--sheet-line); }
-.sheet { border-collapse: collapse; font-size: 13px; line-height: 1.35; width: max-content; min-width: 100%; }
+.sheet { border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.35; }
 .sheet th, .sheet td { border-right: 1px solid var(--sheet-line); border-bottom: 1px solid var(--sheet-line); padding: 5px 8px; text-align: left; white-space: nowrap; vertical-align: middle; }
 .sheet th { position: sticky; top: 0; z-index: 1; background: var(--surface-subtle); color: var(--muted); font-weight: var(--fw-regular); font-size: 12px; }
-.sheet td { background: var(--surface); max-width: 220px; overflow: hidden; text-overflow: ellipsis; cursor: default; }
-.sheet td.c-wide { max-width: 320px; }
+.sheet td { background: var(--surface); overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.sheet th[data-col] { padding: 0; overflow: hidden; }
+.th-btn { display: block; width: 100%; border: none; background: none; font: inherit; color: inherit; text-align: left; padding: 5px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th-btn:hover { background: var(--sheet-line); }
+.sheet th.is-active .th-btn { color: var(--sheet-sel); }
+.th-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 2; }
+.th-resize:hover, body.is-resizing .th-resize:active { background: var(--sheet-sel); opacity: .4; }
+body.is-resizing { cursor: col-resize; user-select: none; }
+.sheet .c-add { border-right: none; padding: 0; }
+.sheet th.c-add button { border: none; background: none; width: 100%; padding: 5px 0; color: var(--faint); cursor: pointer; font-size: 14px; }
+.sheet th.c-add button:hover { background: var(--sheet-line); color: var(--text); }
+.f-chip { display: inline-flex; align-items: center; border: 1px solid #bfd3fb; background: #eef4ff; border-radius: 4px; font-size: 12px; }
+.f-chip button { border: none; background: none; font: inherit; color: var(--sheet-sel); padding: 2px 6px; cursor: pointer; }
+.f-chip button + button { padding: 2px 6px 2px 0; }
+.tb-btn { border: 1px solid var(--sheet-line); background: var(--surface); border-radius: 4px; font: inherit; font-size: 12px; color: var(--muted); padding: 3px 8px; cursor: pointer; }
+.col-menu { width: 260px; padding: 4px 0; }
+.cm-sec { padding: 6px 8px; border-bottom: 1px solid var(--sheet-line); display: grid; gap: 4px; }
+.cm-sec:last-child { border-bottom: none; }
+.cm-sec:empty { display: none; }
+.cm-row { grid-auto-flow: column; justify-content: start; }
+.cm-sec button, .cm-item { border: 1px solid var(--sheet-line); background: var(--surface); border-radius: 4px; font: inherit; font-size: 12px; padding: 3px 8px; cursor: pointer; text-align: left; }
+.cm-sec button.is-on { border-color: var(--sheet-sel); color: var(--sheet-sel); }
+.cm-sec .st-del { color: var(--red); }
+.cm-label { font-size: 11px; color: var(--faint); }
+.cm-check { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; cursor: pointer; }
+.cm-sec .cust-input { width: 100%; }
+.col-menu .st-group { padding: 4px 0 0; }
 .sheet td.c-no { font-weight: var(--fw-medium); }
 .sheet td.c-link { color: var(--faint); font-size: 12px; }
 .sheet td.is-override { color: #7c2d12; } /* 관리자가 신청서 값을 고친 칸 */
