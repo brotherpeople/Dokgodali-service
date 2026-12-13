@@ -175,6 +175,15 @@ begin
   end if;
   if new.stage_id is distinct from old.stage_id then
     new.stage_changed_at := now();
+    -- 진행상태가 곧 확정 여부: 취소 → rejected, To-do → pending, 진행 중·완료 → confirmed
+    if new.status is not distinct from old.status then
+      select case when s.auto_key = 'cancel' then 'rejected' when s.grp = 'todo' then 'pending' else 'confirmed' end
+        into new.status from request_stages s where s.id = new.stage_id;
+      new.status := coalesce(new.status, old.status);
+      if new.status = 'confirmed' and new.confirmed_at is null then
+        new.confirmed_at := now();
+      end if;
+    end if;
   end if;
   if new.type = 'delivery' and new.case_start is not null and new.case_no is not distinct from old.case_no
      and new.payload is distinct from old.payload then -- 신청서(박스 수)가 바뀔 때만

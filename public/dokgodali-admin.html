@@ -10,6 +10,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="dokgodali-config.js"></script>
 <script src="dokgodali-delivery-caution.js"></script>
+<script src="dokgodali-export.js"></script>
+<script src="dokgodali-angebot.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
 <script src="dokgodali-customers.js"></script>
 <link rel="stylesheet" href="dokgodali-schedule.css">
 <link rel="stylesheet" href="dokgodali-admin.css">
@@ -72,6 +75,22 @@
     <div class="ui-dialog-actions">
       <button type="button" class="btn btn-secondary" id="ui-dialog-cancel">취소</button>
       <button type="button" class="btn btn-primary" id="ui-dialog-ok">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: 배송 견적서(Angebot) 편집·발행 -->
+<div id="angebot-modal" class="modal-overlay hidden">
+  <div class="modal-dialog angebot-dialog">
+    <div class="modal-header">
+      <div class="card-title" id="angebot-modal-title">견적서 발행</div>
+      <button class="btn btn-secondary btn-sm" onclick="closeAngebotModal()">닫기</button>
+    </div>
+    <div class="modal-body" id="angebot-body"></div>
+    <div class="modal-footer angebot-footer">
+      <div class="angebot-sum" id="angebot-sum"></div>
+      <button class="btn btn-secondary btn-sm" onclick="previewAngebot()">미리보기</button>
+      <button class="btn btn-primary btn-sm" id="angebot-issue-btn" onclick="issueAngebot()">발행하고 PDF 받기</button>
     </div>
   </div>
 </div>

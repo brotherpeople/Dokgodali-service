@@ -146,3 +146,10 @@ body.is-col-dragging, body.is-col-dragging * { cursor: grabbing !important; user
 .sheet tr:hover .open-btn, .sheet td.is-sel .open-btn { opacity: 1; }
 .open-btn:hover { color: var(--text); background: var(--surface-subtle); }
 .cust-detail { max-width: 760px; }
+
+/* 상세 팝업: 개요·박스·주소·요금을 각각 상자로 */
+#cust-modal .rd { gap: 12px; border: 0; border-radius: 0; overflow: visible; }
+#cust-modal .rd-group { border: 1px solid var(--border); border-radius: var(--radius-md); }
+#cust-modal .rd-group + .rd-group { border-top: 1px solid var(--border); }
+#cust-modal .modal-footer { flex-wrap: wrap; gap: 6px; }
+#angebot-modal { z-index: 150; }

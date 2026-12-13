@@ -417,7 +417,10 @@ function openCustomerDetail(id) {
   custModal(
     `${r.type === 'moving' ? '이사' : '한국배송'} ${escapeHtml(r.case_no || '')} · ${escapeHtml(name || '-')}`,
     `<div class="rd-muted" style="margin-bottom:8px">${r.id.startsWith('man-') ? '직접 추가' : '신청'} ${escapeHtml(created)}${r.edit_count ? ` · 고객이 ${r.edit_count}회 수정` : ''}</div>${body}`,
-    `<button class="btn btn-danger-outline btn-sm" style="margin-right:auto" onclick="deleteCustomerRow(${jsArg(r.id)})">삭제</button><button class="btn btn-secondary btn-sm" onclick="closeCustModal()">닫기</button>`,
+    `<button class="btn btn-danger-outline btn-sm" style="margin-right:auto" onclick="deleteCustomerRow(${jsArg(r.id)})">삭제</button>${r.type === 'delivery' && !r.id.startsWith('man-') ? `
+      ${r.angebot ? `<button class="btn btn-secondary btn-sm" onclick="downloadAngebot(${jsArg(r.id)})">견적서 PDF (${escapeHtml(r.angebot_no || '')})</button>` : ''}
+      <button class="btn btn-secondary btn-sm" onclick="openAngebotEditor(${jsArg(r.id)})">${r.angebot ? '견적서 다시 발행' : '견적서 발행'}</button>
+      <button class="btn btn-primary btn-sm" onclick="exportRequestXlsx(${jsArg(r.id)})">엑셀 내보내기</button>` : ''}`,
   );
   document.querySelector('#cust-modal .modal-dialog').classList.add('cust-detail');
 }
@@ -937,6 +940,234 @@ function closeCustModal() {
   const el = document.getElementById('cust-modal');
   if (el) el.classList.add('hidden');
 }
+
+/* ---- 엑셀 내보내기 · 견적서 발행 (스케줄 페이지에서 옮겨 옴) ---- */
+let excelJsLoading = null;
+function loadExcelJs() {
+  if (window.ExcelJS) return Promise.resolve();
+  excelJsLoading ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'vendor/exceljs.min.js';
+    script.onload = resolve;
+    script.onerror = () => { excelJsLoading = null; reject(new Error('엑셀 모듈을 불러오지 못했습니다.')); };
+    document.head.append(script);
+  });
+  return excelJsLoading;
+}
+async function exportRequestXlsx(id) {
+  const r = state.requests.find(x => x.id === id);
+  if (!r) return;
+  let rows;
+  try {
+    rows = window.DokgodaliExport.toRows(r);
+  } catch (error) {
+    return uiAlert(error.message === 'delivery_undecided' ? '배송지가 미정인 요청이라 내보낼 수 없습니다. 고객에게 배송지를 받은 뒤 내보내 주세요.' : '엑셀 변환 오류: ' + error.message);
+  }
+  if (!rows.length) return uiAlert('내보낼 물품이 없습니다.');
+  let buffer;
+  try {
+    await loadExcelJs();
+    const res = await fetch('templates/bulk-upload-template.xlsx', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('엑셀 양식 파일을 불러오지 못했습니다.');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await res.arrayBuffer());
+    window.DokgodaliExport.fillTemplate(book.getWorksheet('신청'), rows);
+    buffer = await book.xlsx.writeBuffer();
+  } catch (error) {
+    return uiAlert(error.message);
+  }
+  const p = r.payload || {};
+  const d = new Date();
+  const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const name = String(p.recipientNameKo || r.customer_name || r.id).replace(/[\\/:*?"<>|]/g, '');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  link.download = `대량등록_${name}_${ymd}.xlsx`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  // 진행 상태를 '엑셀 업로드'로 (이미 더 뒤 단계면 그대로)
+  const { error: stageError } = await sb.rpc('advance_request_stage', { p_id: id, p_auto_key: 'excel' });
+  if (stageError) console.warn('진행 상태 변경 실패:', stageError.message);
+  else { await loadDataFromSupabase(); renderCustomersTab(true); }
+}
+// ---------- 배송 견적서(Angebot) 발행 (dokgodali-angebot.js)
+// 편집 창에서 항목·금액·문구를 고친 뒤 발행하면: 번호를 받고(assign_angebot_numbers) →
+// 내용을 requests.angebot에 저장(고객 수정 잠김) → PDF를 내려받는다.
+// 회사 주소·은행 정보는 공개 코드에 두지 않고 company_settings(관리자만 읽기)에서 읽는다.
+let angebotDraft = null; // { id, data, settings }
+let angebotAssets = null;
+function loadAngebotAssets() {
+  angebotAssets ??= (async () => {
+    if (!window.DokgodaliAngebotFonts) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'fonts/roboto-condensed.js';
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('견적서 글꼴을 불러오지 못했습니다.'));
+        document.head.append(script);
+      });
+    }
+    const res = await fetch('images/logo-angebot.png');
+    if (!res.ok) throw new Error('견적서 로고를 불러오지 못했습니다.');
+    const logo = { data: new Uint8Array(await res.arrayBuffer()), w: 100, h: 100 * 447 / 744 };
+    return { fonts: window.DokgodaliAngebotFonts, logo };
+  })().catch(error => { angebotAssets = null; throw error; });
+  return angebotAssets;
+}
+async function loadCompanySettings() {
+  const { data, error } = await sb.from('company_settings').select('data').eq('id', 1).maybeSingle();
+  if (error) throw new Error('회사 설정을 불러오지 못했습니다: ' + error.message);
+  return (data && data.data) || {};
+}
+async function renderAngebotPdf(data, settings) {
+  const { fonts, logo } = await loadAngebotAssets();
+  return window.DokgodaliAngebot.render(jspdf.jsPDF, data, settings, logo, fonts);
+}
+function angebotFileName(data, r) {
+  const name = String((r && r.payload && r.payload.customerNameEn) || (r && r.customer_name) || '').replace(/[\\/:*?"<>|\s]+/g, '_');
+  return `Angebot_${data.number || 'Entwurf'}${name ? '_' + name : ''}.pdf`;
+}
+async function openAngebotEditor(id) {
+  const r = state.requests.find(x => x.id === id);
+  if (!r) return;
+  let settings;
+  try {
+    settings = await loadCompanySettings();
+  } catch (error) {
+    return uiAlert(error.message);
+  }
+  if (!settings.companyName || !Array.isArray(settings.footer)) {
+    return uiAlert('견적서 아래쪽에 들어갈 회사 주소·연락처·은행 정보가 아직 없습니다. 관리자 설정에서 먼저 넣어 주세요.', { title: '회사 정보가 필요합니다' });
+  }
+  // 발행을 취소했다가 다시 여는 경우엔 저장해 둔 내용을, 처음이면 신청서에서 만든 내용을 쓴다.
+  const data = r.angebot
+    ? JSON.parse(JSON.stringify(r.angebot))
+    : window.DokgodaliAngebot.fromDeliveryRequest(r, settings, { number: r.angebot_no || '', customerNo: r.case_no || '' });
+  delete data.settings;
+  angebotDraft = { id, data, settings };
+  document.getElementById('angebot-modal-title').textContent = r.angebot_no ? `견적서 발행 · ${r.angebot_no}` : '견적서 발행';
+  renderAngebotEditor();
+  document.getElementById('angebot-modal').classList.remove('hidden');
+}
+function closeAngebotModal() {
+  document.getElementById('angebot-modal').classList.add('hidden');
+  angebotDraft = null;
+}
+function renderAngebotEditor() {
+  const d = angebotDraft.data;
+  const e = escapeHtml;
+  const items = d.items.map((it, i) => `
+    <div class="ab-item">
+      <span class="ab-pos">${i + 1}.</span>
+      <div class="ab-item-main">
+        <input class="form-control ab-item-title" value="${e(it.title)}" oninput="angebotItem(${i}, 'title', this.value)" aria-label="항목 ${i + 1} 이름">
+        <textarea class="form-control" rows="2" oninput="angebotItem(${i}, 'text', this.value)" aria-label="항목 ${i + 1} 설명">${e(it.text || '')}</textarea>
+      </div>
+      <label class="ab-num"><span>수량</span><input class="form-control" type="number" min="0" step="1" value="${e(it.qty)}" oninput="angebotItem(${i}, 'qty', this.value)"></label>
+      <label class="ab-num"><span>단가 (€)</span><input class="form-control" type="number" min="0" step="0.01" value="${e(it.unitPrice)}" oninput="angebotItem(${i}, 'unitPrice', this.value)"></label>
+      <button class="btn btn-secondary btn-sm ab-remove" onclick="angebotRemoveItem(${i})" aria-label="항목 ${i + 1} 삭제">삭제</button>
+    </div>`).join('');
+  document.getElementById('angebot-body').innerHTML = `
+    <p class="ab-hint">PDF는 독일어로 나옵니다. 신청서 내용으로 미리 채웠으니 확인하고 고쳐 주세요.</p>
+    <div class="ab-section">
+      <div class="ab-title">받는 사람</div>
+      <textarea class="form-control" rows="4" oninput="angebotDraft.data.recipient = this.value.split('\\n').filter(Boolean)">${e(d.recipient.join('\n'))}</textarea>
+    </div>
+    <div class="ab-section">
+      <div class="ab-title">견적 정보</div>
+      ${d.facts.map(([label, value], i) => `<label class="ab-fact"><span>${e(label.replace(/:$/, ''))}</span><input class="form-control" value="${e(value)}" oninput="angebotDraft.data.facts[${i}][1] = this.value"></label>`).join('')}
+    </div>
+    <div class="ab-section">
+      <div class="ab-title">항목 <span class="ab-note">금액은 부가세 포함</span></div>
+      ${items}
+      <button class="btn btn-secondary btn-sm" onclick="angebotAddItem()">+ 항목 추가</button>
+      <label class="ab-fact ab-vat"><span>부가세율 (%)</span><input class="form-control" type="number" min="0" step="0.1" value="${e(Math.round((Number(d.vatRate) || 0) * 1000) / 10)}" oninput="angebotDraft.data.vatRate = (Number(this.value) || 0) / 100; updateAngebotSum()"></label>
+    </div>
+    <div class="ab-section">
+      <div class="ab-title">Vereinbarung <span class="ab-note">한 줄에 한 항목 · {Nr} = 견적서 번호, {Betrag} = 총액</span></div>
+      <textarea class="form-control" rows="9" oninput="angebotDraft.data.terms = this.value.split('\\n').filter(Boolean)">${e(d.terms.join('\n'))}</textarea>
+    </div>
+    <div class="ab-section">
+      <div class="ab-title">Bezahlung</div>
+      <textarea class="form-control" rows="2" oninput="angebotDraft.data.payment = this.value.split('\\n').filter(Boolean)">${e(d.payment.join('\n'))}</textarea>
+    </div>`;
+  updateAngebotSum();
+}
+function angebotItem(i, key, value) {
+  angebotDraft.data.items[i][key] = key === 'qty' || key === 'unitPrice' ? Number(value) || 0 : value;
+  updateAngebotSum();
+}
+function angebotAddItem() {
+  angebotDraft.data.items.push({ title: '', text: '', qty: 1, unitPrice: 0 });
+  renderAngebotEditor();
+}
+function angebotRemoveItem(i) {
+  angebotDraft.data.items.splice(i, 1);
+  renderAngebotEditor();
+}
+function updateAngebotSum() {
+  const t = window.DokgodaliAngebot.totals(angebotDraft.data.items, Number(angebotDraft.data.vatRate) || 0);
+  const eur = n => '€' + n.toFixed(2).replace('.', ',');
+  document.getElementById('angebot-sum').innerHTML = `합계 <b>${eur(t.gross)}</b> <span>netto ${eur(t.net)} · USt ${eur(t.vat)}</span>`;
+}
+async function previewAngebot() {
+  const d = angebotDraft;
+  if (!d) return;
+  const preview = window.open('', '_blank'); // 클릭 직후 열어야 팝업 차단에 안 걸린다
+  try {
+    const doc = await renderAngebotPdf({ ...d.data, number: d.data.number || 'Entwurf', date: new Date().toISOString() }, d.settings);
+    const url = doc.output('bloburl');
+    if (preview) preview.location.href = url; else doc.save('Angebot_Entwurf.pdf');
+  } catch (error) {
+    if (preview) preview.close();
+    uiAlert('미리보기 오류: ' + error.message);
+  }
+}
+async function issueAngebot() {
+  const d = angebotDraft;
+  if (!d) return;
+  const r = state.requests.find(x => x.id === d.id);
+  if (!d.data.items.length) return uiAlert('항목이 하나 이상 있어야 합니다.');
+  const ok = await uiConfirm(
+    `${r && r.angebot_no ? `${r.angebot_no} 번호로 다시 발행합니다.` : '새 견적서 번호를 받아 발행합니다.'}\n발행하면 고객은 수정 링크로 신청 내용을 고칠 수 없습니다.`,
+    { title: '견적서를 발행할까요?', okText: '발행' });
+  if (!ok) return;
+  const btn = document.getElementById('angebot-issue-btn');
+  btn.disabled = true;
+  try {
+    const { data: nums, error } = await sb.rpc('assign_angebot_numbers', { p_id: d.id });
+    if (error) throw new Error(error.message);
+    const data = { ...d.data, number: nums.angebot_no, customerNo: nums.customer_no, date: new Date().toISOString() };
+    const doc = await renderAngebotPdf(data, d.settings);
+    // 나중에 같은 PDF를 다시 받을 수 있게 그때의 회사 정보도 함께 저장한다.
+    const { error: saveError } = await sb.from('requests')
+      .update({ angebot: { ...data, settings: d.settings }, quote_issued_at: new Date().toISOString() })
+      .eq('id', d.id);
+    if (saveError) throw new Error(saveError.message);
+    doc.save(angebotFileName(data, r));
+    closeAngebotModal();
+    await loadDataFromSupabase();
+    renderCustomersTab(true);
+    openCustomerDetail(d.id);
+    showToast(`견적서 ${data.number}를 발행했습니다.`);
+  } catch (error) {
+    uiAlert('견적서 발행 오류: ' + error.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+async function downloadAngebot(id) {
+  const r = state.requests.find(x => x.id === id);
+  if (!r || !r.angebot) return;
+  try {
+    const settings = r.angebot.settings || await loadCompanySettings();
+    const doc = await renderAngebotPdf(r.angebot, settings);
+    doc.save(angebotFileName(r.angebot, r));
+  } catch (error) {
+    uiAlert('견적서 PDF 오류: ' + error.message);
+  }
+}
+
 
 /* ================================================================
    통관 번호 관리: 통관품목(customs_items)과 키워드(customs_keywords)
