@@ -1100,6 +1100,11 @@
             // 비워 둔 브랜드·사이즈에 접수 시 채우는 값 (12/11 피드백)
             const NO_BRAND = "no brand";
             const FREE_SIZE = "free size";
+            // 신상품은 상품 URL과 함께 브랜드·색상·사이즈도 필수 (12/13 요청)
+            const NEW_ITEM_REQUIRED = ["productUrl", "brand", "color", "size"];
+            const ITEM_LABELS = { productUrl: "상품 URL", brand: "브랜드", color: "색상", size: "사이즈" };
+            const itemLabel = (field, isNew) =>
+                ITEM_LABELS[field] + (isNew ? '<span class="required">*</span>' : "");
             const emptyItem = () => ({
                 category: "general",
                 nameEn: "",
@@ -1131,8 +1136,8 @@
                           ? !(Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0)
                           : !(Number(item[field]) > 0),
                 ),
-                ...(item.isNew && !item.productUrl.trim()
-                    ? ["productUrl"]
+                ...(item.isNew
+                    ? NEW_ITEM_REQUIRED.filter((field) => !String(item[field] || "").trim())
                     : []),
                 ...["imageUrl", "productUrl"].filter((field) =>
                     isBadUrl(item[field]),
@@ -1562,7 +1567,7 @@
               <div class="box-warnings" data-warnings></div>
               <div class="item-section">
                 <div class="item-section-head"><span class="item-section-title">박스 ${n} 물품 목록</span><span class="item-section-value" data-items-value></span></div>
-                <div class="box-hints item-price-hint"><div class="box-hint">합계금액은 단가 × 수량입니다 (예: €5짜리 2개 → €10).</div><div class="box-hint">0원은 세관에 등록되지 않아 최소 금액은 €1 이상이어야 하며, 0을 적으면 €1로 바뀝니다.</div><div class="box-hint">브랜드·사이즈를 비워두시면 각각 '${NO_BRAND}', '${FREE_SIZE}'로 자동 입력됩니다. 주방용품·수저처럼 사이즈가 애매한 물품도 비워두시면 됩니다.</div></div>
+                <div class="box-hints item-price-hint"><div class="box-hint">합계금액은 단가 × 수량입니다 (예: €5짜리 2개 → €10).</div><div class="box-hint">0원은 세관에 등록되지 않아 최소 금액은 €1 이상이어야 하며, 0을 적으면 €1로 바뀝니다.</div><div class="box-hint">브랜드·사이즈를 비워두시면 각각 '${NO_BRAND}', '${FREE_SIZE}'로 자동 입력됩니다. 주방용품·수저처럼 사이즈가 애매한 물품도 비워두시면 됩니다. 단, 신상품은 브랜드·색상·사이즈를 꼭 적어 주세요.</div></div>
                 ${box.items.map((item, i) => renderItem(item, i, n, box.items.length > 1)).join("")}
                 <button class="item-add" type="button">+ 물품 추가</button>
               </div>
@@ -1577,7 +1582,7 @@
             }
             function renderItem(item, i, boxNo, canRemove) {
                 const input = (name, label, attrs = "") =>
-                    `<label class="item-field float-field item-field-${name}"><span class="field-title">${label}</span><input class="text-input${name === "productUrl" && item.isNew ? " is-required" : ""}" data-item-field="${name}" value="${escapeAttr(item[name])}" ${attrs.includes("placeholder=") ? "" : 'placeholder=" "'} ${attrs} /></label>`;
+                    `<label class="item-field float-field item-field-${name}"><span class="field-title">${label}</span><input class="text-input${NEW_ITEM_REQUIRED.includes(name) && item.isNew ? " is-required" : ""}" data-item-field="${name}" value="${escapeAttr(item[name])}" ${attrs.includes("placeholder=") ? "" : 'placeholder=" "'} ${attrs} /></label>`;
                 const options = Object.entries(ITEM_CATEGORIES)
                     .map(
                         ([value, label]) =>
@@ -1589,15 +1594,15 @@
                   <div class="item-grid">
                     <label class="item-field float-field item-field-category"><span class="field-title">구분</span><select class="select-input" data-item-field="category">${options}</select></label>
                     ${input("nameEn", `영문 품명<span class="required">*</span>`, 'type="text" placeholder="Cotton T-shirt"')}
-                    ${input("brand", "브랜드", `type="text" placeholder="No brand"`)}
-                    ${input("color", "색상", 'type="text" placeholder="Blue"')}
-                    ${input("size", "사이즈", `type="text" placeholder="L"`)}
+                    ${input("brand", itemLabel("brand", item.isNew), `type="text" placeholder="No brand"`)}
+                    ${input("color", itemLabel("color", item.isNew), 'type="text" placeholder="Blue"')}
+                    ${input("size", itemLabel("size", item.isNew), `type="text" placeholder="L"`)}
                     ${input("quantity", `수량<span class="required">*</span>`, 'type="number" inputmode="numeric" min="1" step="1"')}
                     ${input("unitPrice", `합계금액 (€)<span class="required">*</span>`, 'type="number" inputmode="decimal" min="1" step="0.5"')}
                   </div>
                   <div class="item-grid item-grid-urls">
-                    <label class="item-new"><input type="checkbox" data-item-field="isNew" ${item.isNew ? "checked" : ""} /><span>신상품입니다 (상품 URL 필요)</span></label>
-                    ${input("productUrl", item.isNew ? `상품 URL<span class="required">*</span>` : "상품 URL", `type="url" placeholder="${item.isNew ? "https://" : "신상품 체크 시 입력"}" ${item.isNew ? "" : "disabled"}`)}
+                    <label class="item-new"><input type="checkbox" data-item-field="isNew" ${item.isNew ? "checked" : ""} /><span>신상품입니다 (상품 URL·브랜드·색상·사이즈 필요)</span></label>
+                    ${input("productUrl", itemLabel("productUrl", item.isNew), `type="url" placeholder="${item.isNew ? "https://" : "신상품 체크 시 입력"}" ${item.isNew ? "" : "disabled"}`)}
                     <div class="item-field float-field item-field-imageUrl"><span class="field-title">이미지 URL</span><div class="image-input-row"><input class="text-input" data-item-field="imageUrl" type="url" placeholder="https:// 또는 사진 첨부" value="${escapeAttr(item.imageUrl)}" /><button class="image-upload-btn" type="button" data-upload>사진 첨부</button><input type="file" accept="image/*" hidden data-upload-file /></div><div class="image-upload-status" data-upload-status>${uploadedThumb(item.imageUrl)}</div></div>
                     ${canRemove ? `<button class="item-remove" type="button" aria-label="박스 ${boxNo} 물품 ${i + 1} 삭제">삭제</button>` : ""}
                   </div>
@@ -1950,15 +1955,16 @@
                     if (state.boxes.every(isBoxValid))
                         $("#cargoError").classList.remove("visible");
                     if (field === "isNew") {
-                        const urlInput = itemInput
-                            .closest(".item-row")
-                            .querySelector('[data-item-field="productUrl"]');
-                        urlInput.classList.toggle("is-required", item.isNew);
+                        const itemRow = itemInput.closest(".item-row");
+                        NEW_ITEM_REQUIRED.forEach((name) => {
+                            const el = itemRow.querySelector(`[data-item-field="${name}"]`);
+                            el.classList.toggle("is-required", item.isNew);
+                            el.previousElementSibling.innerHTML = itemLabel(name, item.isNew);
+                            if (!item.isNew) el.classList.remove("input-error");
+                        });
+                        const urlInput = itemRow.querySelector('[data-item-field="productUrl"]');
                         urlInput.disabled = !item.isNew;
                         urlInput.placeholder = item.isNew ? "https://" : "신상품 체크 시 입력";
-                        urlInput.previousElementSibling.innerHTML = item.isNew ? `상품 URL<span class="required">*</span>` : "상품 URL";
-                        if (!item.isNew)
-                            urlInput.classList.remove("input-error");
                     }
                     render();
                     return;
