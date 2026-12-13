@@ -26,7 +26,7 @@
 <div id="login-screen" class="login-screen hidden">
   <div class="login-box">
     <img class="brand-logo" src="images/logo.png" alt="독고달이" style="display:block; height:28px; margin:0 auto 14px;">
-    <div style="font-weight:800; font-size: var(--fs-title); text-align:center; margin-bottom:4px;">독고달이 스케줄</div>
+    <div style="font-weight: var(--fw-heavy); font-size: var(--fs-title); text-align:center; margin-bottom:4px;">독고달이 스케줄</div>
 
     <input type="email" id="login-email" class="form-control" placeholder="you@example.com" style="margin-bottom:10px;">
 
@@ -75,7 +75,7 @@
         <div>
           <span class="badge badge-blue">오늘 작업</span>
           <span id="crew-duty-badge" class="badge badge-red hidden">⚠️ <span id="crew-duty-text"></span></span>
-          <h2 id="crew-today-title" style="font-size: var(--fs-title); font-weight: 700; margin-top: 4px;"></h2>
+          <h2 id="crew-today-title" style="font-size: var(--fs-title); font-weight: var(--fw-bold); margin-top: 4px;"></h2>
         </div>
         <div style="text-align: right;">
           <div id="crew-today-time" class="today-time-badge"></div>
@@ -228,7 +228,7 @@
       </div>
       <div id="admin-worklog-pending-list"></div>
       <div class="card" style="margin-top:14px;">
-        <div class="card-title">근무시간 미제출 <span style="font-size: var(--fs-caption); font-weight:500; color:var(--faint);">최근 30일</span></div>
+        <div class="card-title">근무시간 미제출 <span style="font-size: var(--fs-caption); font-weight: var(--fw-medium); color:var(--faint);">최근 30일</span></div>
         <div id="admin-worklog-missing-list"></div>
       </div>
     </div>
@@ -506,7 +506,7 @@
     <div class="modal-body">
       <div id="daydetail-job-info" style="margin-bottom: 14px;"></div>
       <div id="daydetail-worklog-section" class="hidden" style="margin-bottom: 14px; padding-top: 10px; border-top: 1px solid var(--border);">
-        <div style="font-size: var(--fs-body); font-weight: 700; margin-bottom: 8px;">근무시간 제출</div>
+        <div style="font-size: var(--fs-body); font-weight: var(--fw-bold); margin-bottom: 8px;">근무시간 제출</div>
         <div id="daydetail-worklog-body"></div>
       </div>
       <div id="daydetail-action-view">
@@ -514,7 +514,7 @@
         <div id="daydetail-past-note" class="hidden" style="font-size: var(--fs-caption); color: var(--faint); text-align: center;">지난 날짜는 가능/불가 상태를 변경할 수 없습니다.</div>
       </div>
       <div id="daydetail-confirm-view" class="hidden">
-        <div id="daydetail-confirm-text" style="font-size: var(--fs-body); font-weight: 600; margin-bottom: 10px; text-align: center;"></div>
+        <div id="daydetail-confirm-text" style="font-size: var(--fs-body); font-weight: var(--fw-medium); margin-bottom: 10px; text-align: center;"></div>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-secondary" id="daydetail-confirm-cancel-btn" style="flex:1;">취소</button>
           <button class="btn btn-primary" id="daydetail-confirm-ok-btn" style="flex:1;">확인</button>
@@ -1672,7 +1672,7 @@ function renderEditedRequestsSection() {
         <div class="request-pending-top">
           <div>
             <span class="request-pending-type">배송</span>
-            <span style="margin-left:6px; font-weight:700;">${escapeHtml(r.customer_name || '-')}</span>
+            <span style="margin-left:6px; font-weight: var(--fw-bold);">${escapeHtml(r.customer_name || '-')}</span>
             <div style="font-size: var(--fs-caption); color:var(--faint); margin-top:2px;">${escapeHtml(editedLabel(r))}${r.schedule_id ? '' : ' · 연결된 스케줄 없음'}</div>
           </div>
           <div class="request-pending-actions">
@@ -1710,7 +1710,7 @@ function renderAdminRequestsTab() {
       <div class="request-pending-top" onclick="toggleRequestDetail(${jsArg(r.id)})">
         <div>
           <span class="request-pending-type">${r.type === 'moving' ? '이사' : '배송'}</span>
-          <span style="margin-left:6px; font-weight:700;">${escapeHtml(r.customer_name || '-')}</span>
+          <span style="margin-left:6px; font-weight: var(--fw-bold);">${escapeHtml(r.customer_name || '-')}</span>
           ${r.edit_count ? `<span class="request-edit-count">수정 ${r.edit_count}회</span>` : ''}
           ${r.quote_issued_at ? '<span class="badge badge-gray request-edit-badge">견적서 발행됨</span>' : ''}
           <span class="request-caret${isOpen ? ' open' : ''}">▾</span>
@@ -2584,7 +2584,7 @@ function renderScheduleAssignmentsList(sch) {
   container.innerHTML = '';
 
   if (!sch.assignments || sch.assignments.length === 0) {
-    container.innerHTML = `<div style="font-size: 11.5px; color: var(--text-muted); padding: 4px 0;">배정 인원 없음</div>`;
+    container.innerHTML = `<div style="font-size: var(--fs-micro); color: var(--muted); padding: 4px 0;">배정 인원 없음</div>`;
     return;
   }
 
@@ -2600,13 +2600,13 @@ function renderScheduleAssignmentsList(sch) {
       <span><strong>${user.name}</strong> (${user.canDrive ? '운전' : '일반'})</span>
       <div style="display: flex; gap: 4px; align-items: center;">
         <input type="text" class="assign-select" id="edit-start-${rowKey}" style="width: 48px;" value="${assign.startTime || '08:00'}" placeholder="시작" onchange="saveAssignmentTime('${sch.id}', '${user.id}')">
-        <span style="font-size: 11px;">~</span>
+        <span style="font-size: var(--fs-micro);">~</span>
         <input type="text" class="assign-select" id="edit-end-${rowKey}" style="width: 48px;" value="${assign.endTime || ''}" placeholder="종료" onchange="saveAssignmentTime('${sch.id}', '${user.id}')">
         <select class="assign-select" onchange="updateAssignmentDuty('${sch.id}', '${user.id}', this.value)"
                 ${user.canDrive ? '' : 'disabled title="면허가 없는 크루는 차량 대여 담당을 맡을 수 없습니다"'}>
           ${VEHICLE_DUTIES.map(d => `<option value="${d.value}" ${assign.vehicleDuty === d.value ? 'selected' : ''}>${d.label}</option>`).join('')}
         </select>
-        <button type="button" class="btn btn-secondary btn-sm" style="padding: 2px 5px; font-size: 10px;" onclick="removeCrewFromSchedule('${sch.id}', '${user.id}')">✕</button>
+        <button type="button" class="btn btn-secondary btn-sm" style="padding: 2px 5px; font-size: var(--fs-micro);" onclick="removeCrewFromSchedule('${sch.id}', '${user.id}')">✕</button>
       </div>
     `;
     container.appendChild(row);
@@ -2772,12 +2772,12 @@ function openDayDetailModal(dateStr) {
   if (assignedJob) {
     const myAssign = assignedJob.assignments.find(a => a.userId === currentUserId);
     jobInfoEl.innerHTML = `
-      <div style="font-size: 13px; font-weight: 700; margin-bottom: 4px;">${escapeHtml(assignedJob.customerName)} 님 ${assignedJob.jobType === 'delivery' ? '배송' : '이사/운송'}</div>
-      <div style="font-size: 12.5px; color: var(--text-secondary);">배정 시간: ${escapeHtml(myAssign.startTime)} · ${escapeHtml(assignedJob.originAddress)} → ${escapeHtml(assignedJob.destAddress)}</div>
+      <div style="font-size: var(--fs-small); font-weight: var(--fw-bold); margin-bottom: 4px;">${escapeHtml(assignedJob.customerName)} 님 ${assignedJob.jobType === 'delivery' ? '배송' : '이사/운송'}</div>
+      <div style="font-size: var(--fs-caption); color: var(--muted);">배정 시간: ${escapeHtml(myAssign.startTime)} · ${escapeHtml(assignedJob.originAddress)} → ${escapeHtml(assignedJob.destAddress)}</div>
     `;
     renderDayDetailWorklog(dateStr, assignedJob, currentUserId);
   } else {
-    jobInfoEl.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">배정된 작업 없음</div>`;
+    jobInfoEl.innerHTML = `<div style="font-size: var(--fs-caption); color: var(--muted);">배정된 작업 없음</div>`;
     worklogSection.classList.add('hidden');
   }
 
@@ -2882,7 +2882,7 @@ function renderDayDetailWorklog(dateStr, job, currentUserId) {
 
   // 작업일이 아직 지나지 않았으면(미래 배정) 근무시간 제출 자체를 막는다.
   if (dateStr > TODAY_DATE) {
-    body.innerHTML = `<div style="font-size:12.5px; color:var(--text-muted);">아직 진행되지 않은 작업입니다. 작업일 이후에 제출할 수 있습니다.</div>`;
+    body.innerHTML = `<div style="font-size: var(--fs-caption); color:var(--muted);">아직 진행되지 않은 작업입니다. 작업일 이후에 제출할 수 있습니다.</div>`;
     return;
   }
 
@@ -2891,7 +2891,7 @@ function renderDayDetailWorklog(dateStr, job, currentUserId) {
     const badgeText = existing.status === 'confirmed' ? '승인됨' : '제출 완료 · 승인 대기중';
     body.innerHTML = `
       <span class="worklog-status-badge ${badgeClass}">${badgeText}</span>
-      <div style="font-size:13px;">${existing.actualStart} ~ ${existing.actualEnd} (휴게 ${existing.breakMinutes}분, 실근무 ${existing.workedHours}시간)</div>
+      <div style="font-size: var(--fs-small);">${existing.actualStart} ~ ${existing.actualEnd} (휴게 ${existing.breakMinutes}분, 실근무 ${existing.workedHours}시간)</div>
       <button class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="renderDayDetailWorklogForm('${dateStr}', '${job.id}', '${existing.actualStart}', '${existing.actualEnd}')">수정</button>
     `;
     return;
@@ -3194,9 +3194,9 @@ function renderAdminCrewList() {
     <div class="request-pending-item">
       <div class="request-pending-top">
         <div>
-          <span style="font-weight:700;">${u.name}</span>
-          <span style="margin-left:6px; font-size:11.5px; color:var(--text-secondary);">${u.canDrive ? '운전가능' : '면허없음'}</span>
-          <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">${u.phone || ''}</div>
+          <span style="font-weight: var(--fw-bold);">${u.name}</span>
+          <span style="margin-left:6px; font-size: var(--fs-micro); color:var(--muted);">${u.canDrive ? '운전가능' : '면허없음'}</span>
+          <div style="font-size: var(--fs-caption); color:var(--muted); margin-top:3px;">${u.phone || ''}</div>
         </div>
         <div class="request-pending-actions">
           <button class="btn btn-secondary btn-sm" onclick="resendCrewInvite('${u.id}', '${u.name}')">링크 재전송</button>

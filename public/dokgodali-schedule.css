@@ -1,50 +1,9 @@
-  /* 색상 토큰 — 배송 신청서(dokgodali-delivery.css)와 같은 값. 이 파일의 모든 색은 아래 중 하나를 쓴다.
-     중립(8): --surface 페이지·카드 · --surface-subtle 보조 패널·표 머리 · --border 기본 선 · --border-strong 진한 선
-              --text 본문 · --muted 보조 글씨 · --faint 힌트·빈 상태 · --navy 상단 바·선택된 탭·토스트
-     주황(4): --accent 주요 버튼·선택·오늘 · --accent-dark 작은 주황 글씨·대기 상태 · --accent-light 주의 배경 · --accent-border 주황 선
-     초록(3): 완료·진행 중 · 빨강(4): 오류·부족·삭제 · --sat 달력 토요일
-     크루 근무시간 달력(.cc-day.c-*)의 초록·노랑·빨강 단계 색은 데이터 표시용이라 그 블록에만 둔다. */
-  :root {
-    --surface: #fff;
-    --surface-subtle: #f5f6fb;
-    --border: #e3e5f0;
-    --border-strong: #c3c8d8;
-    --text: #1e1e1e;
-    --muted: #6b7280;
-    --faint: #9aa0b4;
-    --navy: #12162e;
-    --accent: #e66a18;
-    --accent-dark: #c2540a;
-    --accent-light: #fff1e7;
-    --accent-border: #ffd3b7;
-    --green: #16a34a;
-    --green-dark: #15803d;
-    --green-light: #f0fdf4;
-    --red: #dc2626;
-    --red-dark: #b91c1c;
-    --red-light: #fef2f2;
-    --red-border: #fecaca;
-    --sat: #2563eb;
-    --radius-xs: 4px;
-    --radius-sm: 8px;
-    --radius-md: 12px;
-  }
-
-  /* 글씨 토큰 — 크기 4단계: caption 12 메타·라벨·배지·달력 칸 · body 14 본문·입력·버튼 · title 16 카드 제목·날짜 · heading 22 큰 숫자·오늘
-     굵기(3): regular 400 · medium 600 라벨·값 · bold 700 제목·숫자 */
-  :root {
-    --fs-caption: 12px;
-    --fs-body: 14px;
-    --fs-title: 16px;
-    --fs-heading: 22px;
-    --fw-regular: 400;
-    --fw-medium: 600;
-    --fw-bold: 700;
-  }
+/* 색·글자 토큰은 dokgodali-tokens.css. 크루 근무시간 달력(.cc-day.c-*)의 초록·노랑·빨강 단계 색은 데이터 표시용이라 그 블록에만 둔다. */
+@import url("dokgodali-tokens.css");
 
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
-    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
     background: var(--surface);
     color: var(--text);
     line-height: 1.45;
