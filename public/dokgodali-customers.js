@@ -54,6 +54,13 @@ const cust = {
   view: JSON.parse(localStorage.getItem('dokgodali-sheet-view') || '{}'), // 정렬·필터 (이 브라우저에만)
   menu: null, // 열 메뉴가 열린 열 key
 };
+const CUST_ICONS = {
+  up: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4 7l4-4 4 4"/></svg>',
+  down: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4"/></svg>',
+  eyeOff: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 13.5l11-11"/></svg>',
+  trash: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/></svg>',
+  plus: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>',
+};
 const CUST_DEFAULT_WIDTH = { __case: 110, name: 160, __stage: 190, date: 115, wide: 260, other: 130 };
 const custView = (type = cust.type) => (cust.view[type] = cust.view[type] || { sort: null, filters: {} });
 const saveCustView = () => localStorage.setItem('dokgodali-sheet-view', JSON.stringify(cust.view));
@@ -63,9 +70,13 @@ const custPayload = (r) => r.payload || {};
 function custAllCols(type = cust.type) {
   const conf = cust.settings[type] || {};
   const labels = conf.labels || {};
-  const base = [{ key: '__case', label: type === 'delivery' ? '박스 번호' : '고객번호' }, ...CUST_COLUMNS[type]];
+  const base = [{ key: '__case', label: type === 'delivery' ? '박스 번호' : '고객번호' }, ...CUST_COLUMNS[type], { key: '__link', label: '다른 신청', readonly: true }];
   const extra = (conf.columns || []).map((c) => ({ key: c.key, label: c.label, type: c.kind === 'date' ? 'date' : undefined, custom: true }));
-  return [...base, ...extra].map((c) => ({ ...c, label: labels[c.key] || c.label }));
+  const all = [...base, ...extra].map((c) => ({ ...c, label: labels[c.key] || c.label }));
+  // 관리자가 끌어서 바꾼 순서 (order에 없는 열은 원래 순서대로 뒤에)
+  const order = conf.order || [];
+  const rank = (c) => { const i = order.indexOf(c.key); return i < 0 ? order.length + all.indexOf(c) : i; };
+  return all.sort((a, b) => rank(a) - rank(b));
 }
 const custCols = (type = cust.type) => custAllCols(type).filter((c) => !((cust.settings[type] || {}).hidden || []).includes(c.key));
 function custWidth(c) {
@@ -80,8 +91,16 @@ async function saveSheetSettings(type = cust.type) {
 function custAuto(r, col) {
   return col.auto ? String(col.auto(r, custPayload(r)) ?? '') : '';
 }
+// 같은 이메일의 다른 건 (배송 ↔ 이사 포함)
+function custLinked(r) {
+  const e = custEmail(r);
+  if (!e) return '';
+  return state.requests.filter((x) => x.id !== r.id && custEmail(x) === e)
+    .map((x) => `${x.type === 'moving' ? '이사' : '배송'} ${x.case_no || '번호 없음'}`).join(', ');
+}
 function custValue(r, col) {
   if (col.key === '__case') return r.case_no || '';
+  if (col.key === '__link') return custLinked(r);
   const admin = r.admin_fields || {};
   if (admin[col.key] != null && admin[col.key] !== '') return String(admin[col.key]);
   return custAuto(r, col);
@@ -100,6 +119,7 @@ async function loadCustomerMeta() {
   cust.loaded = true;
 }
 
+const custFilterEmpty = (f) => f == null || (Array.isArray(f) ? !f.length : typeof f === 'object' ? !f.from && !f.to : !String(f).trim());
 function custRows() {
   const type = cust.type;
   const stageById = Object.fromEntries(cust.stages.map((s) => [s.id, s]));
@@ -119,8 +139,12 @@ function custRows() {
       return;
     }
     const col = colOf(key);
-    const t = String(f || '').trim().toLowerCase();
-    if (!col || !t) return;
+    if (!col || custFilterEmpty(f)) return;
+    if (typeof f === 'object') { // 날짜 기간 (YYYY-MM-DD 글자 비교)
+      rows = rows.filter((r) => { const v = custValue(r, col); return v && (!f.from || v >= f.from) && (!f.to || v <= f.to); });
+      return;
+    }
+    const t = String(f).trim().toLowerCase();
     rows = rows.filter((r) => (t === '(빈 칸)' ? !custValue(r, col) : (col.type === 'date' ? custDate(custValue(r, col)) + ' ' + custValue(r, col) : custValue(r, col)).toLowerCase().includes(t)));
   });
   const sort = view.sort && colOf(view.sort.key) ? view.sort : { key: '__case', dir: 1 };
@@ -163,22 +187,14 @@ async function renderCustomersTab(force) {
   const rows = custRows();
   custRowsCache.list = rows;
 
-  // 같은 이메일의 다른 건 (배송 ↔ 이사 포함)
-  const byEmail = {};
-  state.requests.forEach((r) => {
-    const e = custEmail(r);
-    if (e) (byEmail[e] = byEmail[e] || []).push(r);
-  });
-  const linked = (r) => (byEmail[custEmail(r)] || []).filter((x) => x.id !== r.id)
-    .map((x) => `${x.type === 'moving' ? '이사' : '배송'} ${x.case_no || '번호 없음'}`).join(', ');
-
   const view = custView();
   const allCols = custAllCols(type);
   const hiddenCols = allCols.filter((c) => !cols.some((x) => x.key === c.key));
   const filterChips = Object.entries(view.filters || {}).map(([key, f]) => {
     const col = allCols.find((c) => c.key === key);
-    if (!col || (Array.isArray(f) ? !f.length : !String(f || '').trim())) return '';
-    const text = Array.isArray(f) ? f.map((id) => (id === 'none' ? '(빈 칸)' : stages.find((s) => s.id === id)?.name || '')).join(', ') : f;
+    if (!col || custFilterEmpty(f)) return '';
+    const text = Array.isArray(f) ? f.map((id) => (id === 'none' ? '(빈 칸)' : stages.find((s) => s.id === id)?.name || '')).join(', ')
+      : typeof f === 'object' ? `${f.from ? custDate(f.from) : ''} ~ ${f.to ? custDate(f.to) : ''}` : f;
     return `<span class="f-chip"><button onclick="openColMenu(${jsArg(key)})">${escapeHtml(col.label)}: ${escapeHtml(text)}</button><button title="필터 지우기" onclick="setColFilter(${jsArg(key)}, null)">×</button></span>`;
   }).join('');
   const sortChip = view.sort && allCols.find((c) => c.key === view.sort.key) && !(view.sort.key === '__case' && view.sort.dir === 1)
@@ -193,7 +209,7 @@ async function renderCustomersTab(force) {
     if (c.key === '__stage') return `<td class="c-stage${sel}" ${attrs}>${stageChip(stageById[r.stage_id])}</td>`;
     const v = custValue(r, c);
     const overridden = (r.admin_fields || {})[c.key] != null && (r.admin_fields || {})[c.key] !== '' && custAuto(r, c) !== '';
-    return `<td class="${c.key === '__case' ? 'c-no' : ''}${c.wide ? ' c-wide' : ''}${overridden ? ' is-override' : ''}${sel}" ${attrs} title="${escapeHtml(overridden ? `${v} (신청서: ${custAuto(r, c) || '없음'})` : v)}">${escapeHtml(c.type === 'date' ? custDate(v) : v)}</td>`;
+    return `<td class="${c.key === '__case' ? 'c-no' : c.key === '__link' ? 'c-link' : ''}${c.wide ? ' c-wide' : ''}${overridden ? ' is-override' : ''}${sel}" ${attrs} title="${escapeHtml(overridden ? `${v} (신청서: ${custAuto(r, c) || '없음'})` : v)}">${escapeHtml(c.type === 'date' ? custDate(v) : v)}</td>`;
   };
 
   root.innerHTML = `
@@ -208,15 +224,15 @@ async function renderCustomersTab(force) {
       ${hiddenCols.length ? `<button class="tb-btn" onclick="openHiddenMenu(this)">숨긴 열 ${hiddenCols.length}개</button>` : ''}
     </div>
     <div class="cust-sheet" id="cust-sheet">
-      <table class="sheet" style="width:${cols.reduce((sum, c) => sum + custWidth(c), 0) + 130 + 28 + 36}px">
-        <colgroup>${cols.map((c) => `<col data-col="${c.key}" style="width:${custWidth(c)}px">`).join('')}<col style="width:130px"><col style="width:28px"><col style="width:36px"></colgroup>
+      <table class="sheet" style="width:${cols.reduce((sum, c) => sum + custWidth(c), 0) + 28 + 36}px">
+        <colgroup>${cols.map((c) => `<col data-col="${c.key}" style="width:${custWidth(c)}px">`).join('')}<col style="width:28px"><col style="width:36px"></colgroup>
         <thead><tr>${cols.map((c) => {
-          const active = (view.sort && view.sort.key === c.key && !(c.key === '__case' && view.sort.dir === 1)) || (view.filters || {})[c.key] != null && (Array.isArray(view.filters[c.key]) ? view.filters[c.key].length : String(view.filters[c.key]).trim());
+          const active = (view.sort && view.sort.key === c.key && !(c.key === '__case' && view.sort.dir === 1)) || !custFilterEmpty((view.filters || {})[c.key]);
           return `<th data-col="${c.key}" class="${active ? 'is-active' : ''}"><button class="th-btn" onclick="openColMenu(${jsArg(c.key)})">${escapeHtml(c.label)}${view.sort && view.sort.key === c.key && !(c.key === '__case' && view.sort.dir === 1) ? (view.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button><span class="th-resize" data-resize="${c.key}"></span></th>`;
-        }).join('')}<th>다른 신청</th><th class="c-del"></th><th class="c-add"><button title="열 추가" onclick="addCustomColumn()">＋</button></th></tr></thead>
+        }).join('')}<th class="c-del"></th><th class="c-add"><button title="열 추가" onclick="addCustomColumn()">＋</button></th></tr></thead>
         <tbody>
-          ${rows.map((r) => `<tr>${cols.map((c) => cell(r, c)).join('')}<td class="c-link">${escapeHtml(linked(r))}</td><td class="c-del">${r.id.startsWith('man-') ? `<button title="이 행 삭제" onclick="deleteCustomerRow(${jsArg(r.id)})">×</button>` : ''}</td><td class="c-add"></td></tr>`).join('')}
-          <tr class="sheet-add"><td colspan="${cols.length + 3}"><button onclick="addCustomerRow()">＋ 새로 만들기</button></td></tr>
+          ${rows.map((r) => `<tr>${cols.map((c) => cell(r, c)).join('')}<td class="c-del">${r.id.startsWith('man-') ? `<button title="이 행 삭제" onclick="deleteCustomerRow(${jsArg(r.id)})">×</button>` : ''}</td><td class="c-add"></td></tr>`).join('')}
+          <tr class="sheet-add"><td colspan="${cols.length + 2}"><button onclick="addCustomerRow()">＋ 새로 만들기</button></td></tr>
         </tbody>
       </table>
     </div>`;
@@ -277,7 +293,7 @@ function custSheetKey(e) {
     else custStartEdit(td);
     return;
   }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && td.dataset.key !== '__stage') {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && td.dataset.key !== '__stage' && td.dataset.key !== '__link') {
     e.preventDefault();
     custSave(td, '');
     return;
@@ -294,7 +310,7 @@ function custSheetKey(e) {
 function custStartEdit(td, initial) {
   const r = state.requests.find((x) => x.id === td.dataset.id);
   const col = custCols(cust.type).find((c) => c.key === td.dataset.key);
-  if (!r || !col) return;
+  if (!r || !col || col.readonly) return;
   custSelect(td);
   cust.editing = true;
   const current = custValue(r, col);
@@ -524,7 +540,7 @@ async function deleteStage(id) {
 // 머리줄 오른쪽 끝을 끌어 폭을 바꾼다. 놓으면 관리자 공유 설정으로 저장.
 function custResizeStart(e) {
   const handle = e.target.closest('[data-resize]');
-  if (!handle) return;
+  if (!handle) return custHeadDragStart(e);
   e.preventDefault();
   const key = handle.dataset.resize;
   const colEl = document.querySelector(`#cust-sheet col[data-col="${key}"]`);
@@ -546,6 +562,54 @@ function custResizeStart(e) {
     cust.busy = false;
     const conf = (cust.settings[cust.type] = cust.settings[cust.type] || {});
     conf.widths = { ...(conf.widths || {}), [key]: parseInt(colEl.style.width, 10) };
+    await saveSheetSettings();
+  };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+}
+
+// 열 머리를 눌러 끌면 순서를 바꾼다 (5px 넘게 움직여야 끌기, 아니면 그냥 클릭 → 메뉴)
+function custHeadDragStart(e) {
+  const th = e.target.closest('th[data-col]');
+  if (!th || e.button !== 0) return;
+  const startX = e.clientX;
+  let dragging = false;
+  let target = null;
+  let after = false;
+  const ths = () => [...document.querySelectorAll('#cust-sheet th[data-col]')];
+  const clear = () => ths().forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+  const move = (ev) => {
+    if (!dragging && Math.abs(ev.clientX - startX) < 5) return;
+    if (!dragging) {
+      dragging = true;
+      cust.busy = true;
+      th.classList.add('is-dragging');
+      document.body.classList.add('is-col-dragging');
+    }
+    clear();
+    target = ths().find((x) => { const b = x.getBoundingClientRect(); return ev.clientX >= b.left && ev.clientX < b.right; }) || null;
+    if (target && target !== th) {
+      const b = target.getBoundingClientRect();
+      after = ev.clientX > b.left + b.width / 2;
+      target.classList.add(after ? 'drop-after' : 'drop-before');
+    }
+  };
+  const up = async () => {
+    document.removeEventListener('mousemove', move);
+    document.removeEventListener('mouseup', up);
+    if (!dragging) return;
+    cust.justDragged = true; // 끌기 뒤에 따라오는 click으로 메뉴가 열리지 않게
+    setTimeout(() => (cust.justDragged = false), 0);
+    clear();
+    th.classList.remove('is-dragging');
+    document.body.classList.remove('is-col-dragging');
+    cust.busy = false;
+    if (!target || target === th) return;
+    const keys = custAllCols().map((c) => c.key).filter((k) => k !== th.dataset.col);
+    keys.splice(keys.indexOf(target.dataset.col) + (after ? 1 : 0), 0, th.dataset.col);
+    const conf = (cust.settings[cust.type] = cust.settings[cust.type] || {});
+    conf.order = keys;
+    renderCustomersTab(true);
     await saveSheetSettings();
   };
   document.addEventListener('mousemove', move);
@@ -578,6 +642,7 @@ function closeColMenu(silent) {
 }
 
 function openColMenu(key) {
+  if (cust.justDragged) return;
   closeStagePop(true);
   const th = document.querySelector(`#cust-sheet th[data-col="${key}"]`) || document.querySelector('.cust-toolbar');
   const col = custAllCols().find((c) => c.key === key);
@@ -595,20 +660,23 @@ function openColMenu(key) {
       const list = custStages().filter((s) => s.grp === g);
       return list.length ? `<div class="st-group">${label}</div>${list.map((s) => `<label class="cm-check"><input type="checkbox" value="${s.id}" ${picked.includes(s.id) ? 'checked' : ''}> ${stageChip(s)}</label>`).join('')}` : '';
     }).join('') + `<label class="cm-check"><input type="checkbox" value="none" ${picked.includes('none') ? 'checked' : ''}> (빈 칸)</label>`;
+  } else if (col.type === 'date') {
+    const d = f && typeof f === 'object' ? f : {};
+    filterHtml = `<div class="cm-dates"><input class="cust-input cm-from" type="date" value="${escapeHtml(d.from || '')}"><span>~</span><input class="cust-input cm-to" type="date" value="${escapeHtml(d.to || '')}"></div>`;
   } else {
     filterHtml = `<input class="cust-input cm-filter" placeholder="포함하는 글자 · (빈 칸)" value="${escapeHtml(typeof f === 'string' ? f : '')}">`;
   }
   pop.innerHTML = `
-    <div class="cm-sec"><input class="cust-input cm-name" value="${escapeHtml(col.label)}" title="열 이름 (Enter로 저장)"></div>
-    <div class="cm-sec cm-row">
-      <button class="${sort > 0 ? 'is-on' : ''}" onclick="setColSort(${jsArg(key)}, 1)">↑ 오름차순</button>
-      <button class="${sort < 0 ? 'is-on' : ''}" onclick="setColSort(${jsArg(key)}, -1)">↓ 내림차순</button>
+    <div class="cm-sec cm-head">
+      <input class="cust-input cm-name" value="${escapeHtml(col.label)}" title="열 이름 (Enter로 저장)">
+      <button class="cm-icon${sort > 0 ? ' is-on' : ''}" title="오름차순" onclick="setColSort(${jsArg(key)}, ${sort > 0 ? 'null' : 1})">${CUST_ICONS.up}</button>
+      <button class="cm-icon${sort < 0 ? ' is-on' : ''}" title="내림차순" onclick="setColSort(${jsArg(key)}, ${sort < 0 ? 'null' : -1})">${CUST_ICONS.down}</button>
+      ${fixed ? '' : `<button class="cm-icon" title="열 숨기기" onclick="hideColumn(${jsArg(key)})">${CUST_ICONS.eyeOff}</button>`}
+      ${col.custom ? `<button class="cm-icon cm-danger" title="열 삭제" onclick="deleteCustomColumn(${jsArg(key)})">${CUST_ICONS.trash}</button>` : ''}
     </div>
-    <div class="cm-sec"><div class="cm-label">필터</div>${filterHtml}</div>
-    <div class="cm-sec cm-row">
-      ${fixed ? '' : `<button onclick="hideColumn(${jsArg(key)})">열 숨기기</button>`}
-      ${col.custom ? `<button class="st-del" onclick="deleteCustomColumn(${jsArg(key)})">열 삭제</button>` : ''}
-    </div>`;
+    ${col.readonly && key !== '__link' ? '' : `<div class="cm-sec"><div class="cm-label">필터</div>${filterHtml}</div>`}`;
+  const dates = [pop.querySelector('.cm-from'), pop.querySelector('.cm-to')];
+  if (dates[0]) dates.forEach((el) => el.addEventListener('change', () => setColFilter(key, { from: dates[0].value, to: dates[1].value }, true)));
   const name = pop.querySelector('.cm-name');
   name.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') renameColumn(key, name.value);
@@ -627,9 +695,10 @@ function openColMenu(key) {
   }));
 }
 
+// dir가 null이면 정렬 해제 (같은 화살표를 한 번 더 누를 때)
 function setColSort(key, dir) {
   const view = custView();
-  view.sort = key ? { key, dir } : null;
+  view.sort = key && dir ? { key, dir } : null;
   saveCustView();
   closeColMenu(true);
   renderCustomersTab(true);
@@ -638,7 +707,7 @@ function setColSort(key, dir) {
 function setColFilter(key, value, keepOpen) {
   const view = custView();
   view.filters = view.filters || {};
-  if (value == null || (Array.isArray(value) ? !value.length : !String(value).trim())) delete view.filters[key];
+  if (custFilterEmpty(value)) delete view.filters[key];
   else view.filters[key] = value;
   saveCustView();
   if (keepOpen) {
@@ -684,17 +753,25 @@ async function addCustomColumn() {
   const th = document.querySelector('#cust-sheet th.c-add');
   const pop = custPopAt(th, 'col-menu');
   cust.menu = '__add';
-  pop.innerHTML = `<div class="cm-sec"><div class="cm-label">새 열</div><input class="cust-input cm-new" placeholder="열 이름"></div>
-    <div class="cm-sec cm-row"><button onclick="createCustomColumn('text')">글자</button><button onclick="createCustomColumn('date')">날짜</button></div>`;
+  cust.newKind = 'text';
+  pop.innerHTML = `<div class="cm-sec"><div class="cm-label">새 열 (맨 오른쪽에 추가)</div>
+      <div class="cm-head"><input class="cust-input cm-new" placeholder="열 이름"><button class="cm-icon cm-ok" title="추가" onclick="createCustomColumn()">${CUST_ICONS.plus}</button></div>
+      <div class="cm-kind"><button class="is-on" data-kind="text">글자</button><button data-kind="date">날짜</button></div></div>`;
+  pop.querySelectorAll('.cm-kind button').forEach((b) => b.addEventListener('click', () => {
+    cust.newKind = b.dataset.kind;
+    pop.querySelectorAll('.cm-kind button').forEach((x) => x.classList.toggle('is-on', x === b));
+  }));
   const input = pop.querySelector('.cm-new');
   input.focus();
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') createCustomColumn('text'); if (e.key === 'Escape') closeColMenu(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') createCustomColumn(); if (e.key === 'Escape') closeColMenu(); });
 }
-async function createCustomColumn(kind) {
+async function createCustomColumn(kind = cust.newKind || 'text') {
   const label = (document.querySelector('#col-menu .cm-new')?.value || '').trim();
   if (!label) return uiAlert('열 이름을 적어 주세요.');
   const conf = (cust.settings[cust.type] = cust.settings[cust.type] || {});
-  conf.columns = [...(conf.columns || []), { key: 'c_' + Date.now().toString(36), label, kind }];
+  const key = 'c_' + Date.now().toString(36);
+  conf.columns = [...(conf.columns || []), { key, label, kind }];
+  if (conf.order) conf.order = [...conf.order.filter((k) => k !== key), key]; // 순서를 바꾼 적이 있어도 맨 오른쪽
   await saveSheetSettings();
   closeColMenu();
 }
