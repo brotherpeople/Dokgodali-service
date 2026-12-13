@@ -77,3 +77,16 @@ test('상세주소가 없으면 -, 이사화물이 아니면 묶음번호만', (
 test('배송지 미정이면 내보낼 수 없다', () => {
     assert.throws(() => E.toRows({ ...req, payload: { ...req.payload, deliveryUndecided: true } }), /delivery_undecided/);
 });
+
+test('통관품목 번호: 키워드로 찾기 (긴 키워드 우선, 복수형, 단어 단위)', () => {
+    const kw = [{ keyword: 'shirt', code: 526 }, { keyword: 't-shirt', code: 551 }, { keyword: 'polo shirt', code: 551 }, { keyword: 'cap', code: 600 }];
+    assert.equal(E.matchCustomsCode('T-shirts', kw).code, 551);
+    assert.equal(E.matchCustomsCode('Cotton T-shirt', kw).code, 551);
+    assert.equal(E.matchCustomsCode('Shirts', kw).code, 526);
+    assert.equal(E.matchCustomsCode('Capsule coffee', kw), null); // cap이 단어 안에 있어도 안 걸린다
+    assert.equal(E.matchCustomsCode('', kw), null);
+    const [a] = E.toRows(req, { keywords: [{ keyword: 'sandal', code: 777 }] });
+    assert.equal(a[14], '777');
+    const [b] = E.toRows(req);
+    assert.equal(b[14], '');
+});

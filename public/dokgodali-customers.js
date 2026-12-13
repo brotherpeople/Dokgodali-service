@@ -406,9 +406,20 @@ async function deleteCustomerRow(id) {
 }
 
 // ---- 상세 팝업: 번호 칸의 '열기' (스케줄 페이지 '신규 요청'의 상세와 같은 내용) ----
-function openCustomerDetail(id) {
+// 통관품목 키워드 (사용 중인 품목만). 통관 번호 관리 탭과 같은 데이터를 쓴다.
+async function custCustomsKeywords() {
+  if (!customs.loaded) {
+    try { await loadCustoms(); } catch (error) { console.warn('통관 키워드를 불러오지 못했습니다:', error.message); return []; }
+  }
+  const active = new Set(customs.items.filter((i) => i.active !== false).map((i) => i.code));
+  return customs.keywords.filter((k) => active.has(k.code));
+}
+const custCustomsName = (code) => (customs.items.find((i) => i.code === code) || {}).name || '';
+
+async function openCustomerDetail(id) {
   const r = state.requests.find((x) => x.id === id);
   if (!r) return;
+  cust.keywords = await custCustomsKeywords();
   const name = custValue(r, CUST_COLUMNS[r.type][0]);
   const created = r.created_at ? new Date(r.created_at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const body = r.id.startsWith('man-')
@@ -477,7 +488,9 @@ function custDetailHtml(r) {
       const links = [link(it.productUrl, '상품'), link(it.imageUrl, '이미지')].filter(Boolean).join(' · ');
       const category = CATEGORY[it.category];
       const cautions = Caution ? (it.cautionFlags || Caution.match(it.nameEn)).map((k) => `<span class="rd-flag rd-caution">${Caution.LABELS[k]}</span>`).join('') : '';
-      return `${cautions}${category ? `[${category}] ` : ''}${e(it.nameEn)}${extra ? ` (${e(extra)})` : ''} ×${e(it.quantity)}, ${euro(it.unitPrice)}${it.isNew ? ', 신상품' : ''}${links ? ' — ' + links : ''}`;
+      const m = window.DokgodaliExport.matchCustomsCode(it.nameEn, cust.keywords);
+      const code = m ? `<span class="rd-code" title="키워드 '${e(m.keyword)}'로 찾음">통관 ${e(m.code)} ${e(custCustomsName(m.code))}</span>` : '<span class="rd-code is-none">통관 번호 없음</span>';
+      return `${cautions}${category ? `[${category}] ` : ''}${e(it.nameEn)}${extra ? ` (${e(extra)})` : ''} ×${e(it.quantity)}, ${euro(it.unitPrice)}${it.isNew ? ', 신상품' : ''}${links ? ' — ' + links : ''} ${code}`;
     }).join('<br>');
     return `<tr class="rd-box"><td>${i + 1}. ${e(b.length)}×${e(b.width)}×${e(b.height)}cm${flags ? `<span class="rd-flag">${flags}</span>` : ''}</td><td class="rd-num rd-weight">${e(b.weight)}kg</td><td class="rd-num">${e(q.chargeable)}kg</td><td class="rd-num">${euro(q.total)}</td></tr>`
       + (itemLines ? `<tr class="rd-items"><td colspan="4">${itemLines}</td></tr>` : '');
@@ -958,12 +971,16 @@ async function exportRequestXlsx(id) {
   const r = state.requests.find(x => x.id === id);
   if (!r) return;
   let rows;
+  const keywords = await custCustomsKeywords();
   try {
-    rows = window.DokgodaliExport.toRows(r);
+    rows = window.DokgodaliExport.toRows(r, { keywords });
   } catch (error) {
     return uiAlert(error.message === 'delivery_undecided' ? '배송지가 미정인 요청이라 내보낼 수 없습니다. 고객에게 배송지를 받은 뒤 내보내 주세요.' : '엑셀 변환 오류: ' + error.message);
   }
   if (!rows.length) return uiAlert('내보낼 물품이 없습니다.');
+  // 통관품목 번호(O열)를 못 찾은 물품이 있으면 알려 준다
+  const missing = rows.filter((row) => !row[14]).map((row) => row[17]);
+  if (missing.length && !(await uiConfirm(`통관품목 번호를 찾지 못한 물품이 있습니다:\n${missing.join(', ')}\n\n이 칸은 비워서 내보냅니다. 통관 번호 관리 탭에서 키워드를 추가하면 다음부터 채워집니다.`, { title: '통관품목 번호가 빈 물품', okText: '그대로 내보내기' }))) return;
   let buffer;
   try {
     await loadExcelJs();

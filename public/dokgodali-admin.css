@@ -153,3 +153,5 @@ body.is-col-dragging, body.is-col-dragging * { cursor: grabbing !important; user
 #cust-modal .rd-group + .rd-group { border-top: 1px solid var(--border); }
 #cust-modal .modal-footer { flex-wrap: wrap; gap: 6px; }
 #angebot-modal { z-index: 150; }
+.rd-code { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #e8f5ee; color: #15803d; font-size: var(--fs-caption); }
+.rd-code.is-none { background: #fdeaea; color: var(--red); }
