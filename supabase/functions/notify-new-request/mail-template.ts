@@ -21,9 +21,14 @@ export function escapeHtml(s: unknown): string {
     .replace(/"/g, "&quot;");
 }
 
-// Gmail은 주소를 자동으로 파란 지도 링크로 바꾼다. 주소 칸만 숫자 뒤에 보이지 않는 폭 0 문자를 넣어 막는다.
+// Gmail은 주소·금액 일부를 제멋대로 파란 링크로 바꾼다(폭 0 문자로 끊어도 조각조각 걸린다).
+// 이미 <a> 안에 있는 글자는 건드리지 않으므로, 주소는 주소 전체를 구글 지도 링크로, 금액은 수정 링크로
+// 직접 감싸고 본문 글자처럼 보이게 꾸민다.
 const ADDRESS_ROWS = ["픽업지", "배송지"];
-const noAutoLink = (s: string) => escapeHtml(s).replace(/(\d)/g, "$1&#8203;");
+const plainLink = (href: string, html: string, color: string) =>
+  `<a href="${escapeHtml(href)}" style="color:${color};text-decoration:none">${html}</a>`;
+const mapLink = (address: string) =>
+  plainLink(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`, escapeHtml(address), C.text);
 
 // deno-lint-ignore no-explicit-any
 export function requestMailRows(record: any): [string, string][] {
@@ -72,7 +77,7 @@ export function requestMailHtml(record: any, link: string): string {
     .filter(([, v]) => v)
     .map(([k, v]) => `<tr>
   <td style="padding:12px 16px 12px 0;border-top:1px solid ${C.border};color:${C.muted};font-size:13px;white-space:nowrap;vertical-align:top;width:72px">${escapeHtml(k)}</td>
-  <td style="padding:12px 0;border-top:1px solid ${C.border};color:${C.text};font-size:14px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere">${(ADDRESS_ROWS.includes(k) ? noAutoLink(v) : escapeHtml(v)).replace(/\n/g, "<br>")}</td>
+  <td style="padding:12px 0;border-top:1px solid ${C.border};color:${C.text};font-size:14px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere">${ADDRESS_ROWS.includes(k) && /\d/.test(v) ? mapLink(v) : escapeHtml(v).replace(/\n/g, "<br>")}</td>
 </tr>`)
     .join("");
   const safeLink = escapeHtml(link);
@@ -99,7 +104,7 @@ export function requestMailHtml(record: any, link: string): string {
         ${rows}
         <tr>
           <td style="padding:16px 16px 0 0;border-top:1px solid ${C.border};font-size:14px;font-weight:700;white-space:nowrap">예상 배송비</td>
-          <td align="right" style="padding:16px 0 0;border-top:1px solid ${C.border};font-size:22px;font-weight:700;color:${C.accent}">${total}</td>
+          <td align="right" style="padding:16px 0 0;border-top:1px solid ${C.border};font-size:22px;font-weight:700;color:${C.accent}">${plainLink(link, total, C.accent)}</td>
         </tr>
       </table>
       <div style="margin-top:8px;font-size:12px;line-height:1.5;color:${C.faint};text-align:right">입고 후 실측한 크기·무게로 확정되며 달라질 수 있습니다.</div>

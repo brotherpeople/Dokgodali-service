@@ -77,7 +77,7 @@
             number: meta.number || '',
             date: (meta.date || new Date()).toISOString(),
             customerNo: meta.customerNo || '',
-            vatRate: settings.vatRate ?? 0.19,
+            vatRate: 0, // 배송은 부가세 없음 (12/11 피드백). 이사 견적서를 만들 때는 settings.vatRate(19%)를 쓴다.
             contact: settings.contactPerson,
             recipient: [p.customerNameEn || p.customerName, [a.street, a.houseNo].filter(Boolean).join(' '), [a.zip, a.city].filter(Boolean).join(' '), 'Deutschland'].filter(Boolean),
             intro: 'vielen Dank, dass Sie uns mit Ihrem Paketversand beauftragen möchten. Gerne unterbreiten wir Ihnen folgendes unverbindliches Angebot:',
@@ -220,7 +220,7 @@
             doc.text(eur(it.unitPrice), COL.unit + 12, y, { align: 'right' });
             doc.text(eur(it.qty * it.unitPrice), PAGE.right - 4, y, { align: 'right' });
             font('normal', 5.5);
-            doc.text(`(Steuer ${vatLabel})`, PAGE.right - 4, y + 9, { align: 'right' });
+            if (rate) doc.text(`(Steuer ${vatLabel})`, PAGE.right - 4, y + 9, { align: 'right' });
             font('bold', 8.5);
             titleLines.forEach((line, j) => doc.text(line, COL.desc, y + j * 11.5));
             font('normal', 8.5);
@@ -240,9 +240,13 @@
             doc.text(value, PAGE.right - 4, y, { align: 'right' });
             y += 15.5;
         };
-        sumLine('Gesamtbetrag netto', eur(sums.net));
-        sumLine(`Umsatzsteuer ${vatLabel}`, eur(sums.vat));
-        sumLine('Gesamtbetrag brutto', eur(sums.gross), true);
+        if (rate) {
+            sumLine('Gesamtbetrag netto', eur(sums.net));
+            sumLine(`Umsatzsteuer ${vatLabel}`, eur(sums.vat));
+            sumLine('Gesamtbetrag brutto', eur(sums.gross), true);
+        } else {
+            sumLine('Gesamtbetrag', eur(sums.gross), true);
+        }
 
         // 조건 · 결제 · 맺음말
         y += 18;
