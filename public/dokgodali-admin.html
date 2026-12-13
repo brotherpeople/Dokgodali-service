@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>독고달이 관리자</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="dokgodali-config.js"></script>
+<script src="dokgodali-customers.js"></script>
+<link rel="stylesheet" href="dokgodali-schedule.css">
+<link rel="stylesheet" href="dokgodali-admin.css">
+<meta name="theme-color" content="#12162e">
+</head>
+<body>
+
+<!-- 로그인 게이트 (스케줄 페이지와 같은 계정·방식. 같은 브라우저에서 스케줄에 로그인해 있으면 바로 열린다) -->
+<div id="login-screen" class="login-screen hidden">
+  <div class="login-box">
+    <img class="brand-logo" src="images/logo.png" alt="독고달이" style="display:block; height:28px; margin:0 auto 14px;">
+    <div style="font-weight:800; font-size: var(--fs-title); text-align:center; margin-bottom:4px;">독고달이 관리자</div>
+    <input type="email" id="login-email" class="form-control" placeholder="you@example.com" style="margin-bottom:10px;">
+    <div id="login-code-step">
+      <div style="color:var(--muted); font-size: var(--fs-caption); text-align:center; margin-bottom:10px;">6자리 코드를 입력하세요</div>
+      <input type="text" inputmode="numeric" maxlength="6" id="login-code" class="form-control" placeholder="123456" style="margin-bottom:10px; text-align:center; letter-spacing:4px; font-size: var(--fs-title);" onkeydown="if (event.key === 'Enter') verifyLoginCode()">
+      <button class="btn btn-primary" style="width:100%;" onclick="verifyLoginCode()">확인</button>
+      <div style="margin-top:14px; text-align:center; font-size: var(--fs-caption);">
+        <a href="#" onclick="showRequestCodeStep(); return false;">이메일로 로그인 코드 받기</a>
+      </div>
+    </div>
+    <div id="login-request-step" class="hidden">
+      <button class="btn btn-primary" style="width:100%;" onclick="sendLoginCode()">코드 받기</button>
+      <div style="margin-top:14px; text-align:center; font-size: var(--fs-caption);">
+        <a href="#" onclick="showCodeStep(); return false;">이미 코드를 받으셨나요?</a>
+      </div>
+    </div>
+    <div id="login-message" style="margin-top:12px; font-size: var(--fs-body); text-align:center;"></div>
+  </div>
+</div>
+
+<header>
+  <div class="header-inner">
+    <div class="brand-area">
+      <img class="brand-logo" src="images/logo.png" alt="">
+      <div class="brand-name">독고달이 관리자</div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <span id="signed-in-as" class="header-user"></span>
+      <button class="btn btn-danger-outline btn-sm" onclick="confirmLogout()">로그아웃</button>
+    </div>
+  </div>
+</header>
+
+<main class="container admin-page">
+  <div class="admin-tab-bar">
+    <button class="admin-tab-btn active" id="tab-customers-btn" onclick="switchTab('customers')">고객 관리</button>
+    <button class="admin-tab-btn" id="tab-customs-btn" onclick="switchTab('customs')">통관 번호 관리</button>
+  </div>
+  <!-- dokgodali-customers.js가 그린다 -->
+  <div id="admin-customers-section"></div>
+  <div id="admin-customs-section" class="hidden"></div>
+</main>
+
+<!-- 확인·알림 팝업 -->
+<div id="ui-dialog" class="modal-overlay ui-dialog hidden" role="alertdialog" aria-modal="true" aria-labelledby="ui-dialog-title" aria-describedby="ui-dialog-msg">
+  <div class="modal-dialog ui-dialog-box">
+    <div class="ui-dialog-title" id="ui-dialog-title"></div>
+    <div class="ui-dialog-msg" id="ui-dialog-msg"></div>
+    <div class="ui-dialog-actions">
+      <button type="button" class="btn btn-secondary" id="ui-dialog-cancel">취소</button>
+      <button type="button" class="btn btn-primary" id="ui-dialog-ok">확인</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast">저장되었습니다.</div>
+
+<script>
+const sb = window.supabase.createClient(DOKGODALI_ENV.supabaseUrl, DOKGODALI_ENV.supabaseAnonKey);
+const state = { requests: [], tab: 'customers' };
+let appStarted = false;
+let pollId = null;
+
+function escapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+// onclick="fn(...)" 안에 넣을 문자열 인자
+function jsArg(value) {
+  return escapeHtml(JSON.stringify(String(value ?? '')));
+}
+
+// ---- 로그인 (관리자만) ----
+async function handleAuthChange(session) {
+  if (!session) {
+    if (pollId) { clearInterval(pollId); pollId = null; }
+    appStarted = false;
+    showLoginScreen();
+    return;
+  }
+  const { data: profile } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  if (!profile || profile.role !== 'admin') {
+    await sb.auth.signOut();
+    showLoginScreen('관리자 계정만 들어올 수 있습니다.');
+    return;
+  }
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('signed-in-as').textContent = profile.name || '관리자';
+  if (appStarted) return;
+  appStarted = true;
+  await loadDataFromSupabase();
+  renderApp();
+  // 다른 곳(신청서·스케줄 페이지)에서 바뀐 내용을 10초마다 반영한다. 입력 중이면 다시 그리지 않는다.
+  pollId = setInterval(async () => { await loadDataFromSupabase(); renderApp(); }, 10000);
+}
+function showLoginScreen(message) {
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('login-message').textContent = message || '';
+  showCodeStep();
+}
+function showCodeStep() {
+  document.getElementById('login-request-step').classList.add('hidden');
+  document.getElementById('login-code-step').classList.remove('hidden');
+  document.getElementById('login-code').value = '';
+}
+function showRequestCodeStep() {
+  document.getElementById('login-code-step').classList.add('hidden');
+  document.getElementById('login-request-step').classList.remove('hidden');
+  document.getElementById('login-message').textContent = '';
+}
+async function sendLoginCode() {
+  const email = document.getElementById('login-email').value.trim();
+  const msg = document.getElementById('login-message');
+  if (!email) { msg.textContent = '이메일을 입력해 주세요.'; return; }
+  msg.textContent = '전송 중...';
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+  if (error) { msg.textContent = `전송 실패: ${error.message}`; return; }
+  msg.textContent = '메일함에서 코드를 확인해 주세요.';
+  showCodeStep();
+  document.getElementById('login-code').focus();
+}
+async function verifyLoginCode() {
+  const email = document.getElementById('login-email').value.trim();
+  const code = document.getElementById('login-code').value.trim();
+  const msg = document.getElementById('login-message');
+  if (!email) { msg.textContent = '이메일을 입력해 주세요.'; return; }
+  if (!code) { msg.textContent = '코드를 입력해 주세요.'; return; }
+  msg.textContent = '확인 중...';
+  let error = null;
+  for (const type of ['email', 'magiclink', 'invite']) {
+    ({ error } = await sb.auth.verifyOtp({ email, token: code, type }));
+    if (!error) break;
+  }
+  if (error) msg.textContent = '코드가 올바르지 않거나 만료되었습니다.';
+}
+async function confirmLogout() {
+  if (await uiConfirm('이 기기에서 로그아웃합니다.', { title: '로그아웃할까요?', okText: '로그아웃', danger: true })) sb.auth.signOut();
+}
+
+// ---- 데이터 · 화면 ----
+async function loadDataFromSupabase() {
+  const { data, error } = await sb.from('requests').select('*');
+  if (error) console.error('요청 불러오기 실패:', error.message);
+  else state.requests = data || [];
+}
+function switchTab(tab) {
+  state.tab = tab;
+  renderApp(true);
+}
+function renderApp(force) {
+  ['customers', 'customs'].forEach((t) => {
+    document.getElementById(`admin-${t}-section`).classList.toggle('hidden', state.tab !== t);
+    document.getElementById(`tab-${t}-btn`).classList.toggle('active', state.tab === t);
+  });
+  if (state.tab === 'customers') renderCustomersTab(force);
+  else renderCustomsTab(force);
+}
+
+// ---- 확인·알림 팝업, 토스트 (스케줄 페이지와 같은 모양) ----
+let uiDialogClose = null;
+function uiDialog({ title = '', message = '', okText = '확인', cancelText = '', danger = false }) {
+  if (uiDialogClose) uiDialogClose(false);
+  const overlay = document.getElementById('ui-dialog');
+  const ok = document.getElementById('ui-dialog-ok');
+  const cancel = document.getElementById('ui-dialog-cancel');
+  document.getElementById('ui-dialog-title').textContent = title;
+  document.getElementById('ui-dialog-title').classList.toggle('hidden', !title);
+  document.getElementById('ui-dialog-msg').textContent = message;
+  ok.textContent = okText;
+  ok.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
+  cancel.textContent = cancelText;
+  cancel.classList.toggle('hidden', !cancelText);
+  const opener = document.activeElement;
+  overlay.classList.remove('hidden');
+  ok.focus();
+  return new Promise(resolve => {
+    const done = (value) => {
+      overlay.classList.add('hidden');
+      ok.onclick = cancel.onclick = overlay.onclick = overlay.onkeydown = null;
+      uiDialogClose = null;
+      if (opener && opener.focus) opener.focus();
+      resolve(value);
+    };
+    uiDialogClose = done;
+    ok.onclick = () => done(true);
+    cancel.onclick = () => done(false);
+    overlay.onclick = (e) => { if (e.target === overlay) done(false); };
+    overlay.onkeydown = (e) => { if (e.key === 'Escape') done(false); };
+  });
+}
+const uiConfirm = (message, opts = {}) => uiDialog({ cancelText: '취소', ...opts, message });
+const uiAlert = (message, opts = {}) => uiDialog({ ...opts, message: String(message) });
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 1600);
+}
+
+// 처음 열 때도 INITIAL_SESSION으로 한 번 불린다. 콜백 안에서 바로 DB를 부르면 SDK가 멈출 수 있어 한 틱 미룬다.
+document.addEventListener('DOMContentLoaded', () => {
+  sb.auth.onAuthStateChange((_event, session) => { setTimeout(() => handleAuthChange(session), 0); });
+});
+</script>
+</body>
+</html>

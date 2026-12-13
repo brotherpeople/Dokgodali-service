@@ -1,0 +1,50 @@
+/* 관리자 페이지 (dokgodali-admin.html). 기본 토큰·버튼·팝업은 dokgodali-schedule.css를 같이 불러 쓴다. */
+  /* 고객 관리 · 통관 번호 (dokgodali-customers.js) */
+  .cust-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .cust-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .cust-seg button { border: none; background: var(--surface); padding: 6px 14px; font: inherit; font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--muted); cursor: pointer; }
+  .cust-seg button.active { background: var(--navy); color: var(--surface); }
+  .cust-search { flex: 1 1 200px; max-width: 320px; }
+  .cust-filter { width: auto; max-width: 260px; }
+  .cust-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .cust-help { color: var(--muted); font-size: var(--fs-caption); margin-bottom: 12px; }
+  .cust-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+  .cust-table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
+  .cust-table th { position: sticky; top: 0; background: var(--surface-subtle); color: var(--muted); font-size: var(--fs-caption); font-weight: var(--fw-medium); text-align: left; padding: 8px 10px; white-space: nowrap; border-bottom: 1px solid var(--border); }
+  .cust-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
+  .cust-table tbody tr { cursor: pointer; }
+  .cust-table tbody tr:hover { background: var(--surface-subtle); }
+  .cust-table tbody tr:last-child td { border-bottom: none; }
+  .cust-table tr.is-hidden { opacity: .5; }
+  .cust-no { font-weight: var(--fw-bold); }
+  .cust-links { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .cust-link { font-size: var(--fs-caption); color: var(--accent-dark); background: var(--accent-light); border-radius: var(--radius-xs); padding: 0 6px; }
+  .cust-stage { border: none; border-radius: 999px; padding: 3px 8px; font: inherit; font-size: var(--fs-caption); font-weight: var(--fw-medium); cursor: pointer; max-width: 220px; }
+  .cust-grp-todo, .cust-grp-none { background: var(--surface-subtle); color: var(--muted); }
+  .cust-grp-in_progress { background: var(--accent-light); color: var(--accent-dark); }
+  .cust-grp-complete { background: var(--green-light); color: var(--green-dark); }
+  .cust-empty { padding: 24px; text-align: center; color: var(--faint); white-space: normal; }
+  .cust-dialog { max-width: 620px; }
+  .cust-field { display: block; margin-bottom: 12px; }
+  .cust-field > span { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-caption); font-weight: var(--fw-medium); color: var(--muted); margin-bottom: 4px; }
+  .cust-field small { font-weight: var(--fw-regular); color: var(--faint); }
+  .cust-radio { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); margin: 4px 0; }
+  .cust-small { width: 140px; }
+  .cust-summary { font-size: var(--fs-caption); color: var(--muted); background: var(--surface-subtle); border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 12px; }
+  .stage-row { display: grid; grid-template-columns: auto 1fr 130px 150px auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .stage-row.is-hidden { opacity: .5; }
+  .stage-move { display: flex; gap: 2px; }
+  .stage-add { display: grid; grid-template-columns: 1fr 130px auto; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .customs-table td { white-space: normal; }
+  .customs-table td:nth-child(2) { white-space: nowrap; }
+  .kw-list { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .kw-chip { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 999px; padding: 0 4px 0 8px; font-size: var(--fs-caption); }
+  .kw-chip button { border: none; background: none; color: var(--faint); cursor: pointer; font-size: var(--fs-body); line-height: 1; padding: 0 2px; }
+  .kw-chip button:hover { color: var(--red); }
+  .kw-input { width: 110px; min-height: 26px !important; padding: 2px 8px !important; font-size: var(--fs-caption) !important; }
+  .link-btn { border: none; background: none; padding: 0; font: inherit; color: var(--text); cursor: pointer; text-align: left; }
+  .link-btn:hover { color: var(--accent-dark); text-decoration: underline; }
+  @media (max-width: 640px) {
+    .stage-row { grid-template-columns: auto 1fr; }
+    .stage-row select, .stage-row > button { grid-column: 2; }
+  }

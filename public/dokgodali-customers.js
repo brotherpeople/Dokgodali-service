@@ -1,6 +1,6 @@
-/* 관리자 화면: 고객 관리 · 통관 번호 관리 탭 (dokgodali-schedule.html 전용).
+/* 관리자 화면: 고객 관리 · 통관 번호 관리 탭 (dokgodali-admin.html 전용).
    DB: sql/customers.sql (고객 번호·진행 상태), sql/customs.sql (통관품목·키워드).
-   schedule.html의 sb, state, escapeHtml, jsArg, uiAlert, uiConfirm, showToast, loadDataFromSupabase, renderApp을 쓴다.
+   admin.html의 sb, state, escapeHtml, jsArg, uiAlert, uiConfirm, showToast, loadDataFromSupabase, renderApp을 쓴다.
 
    고객 관리 표의 값은 신청서(payload)에서 자동으로 읽고, 관리자가 고친 값은 requests.admin_fields에 따로 저장한다
    (신청서 원본은 그대로 두고 표에서는 관리자 값이 우선). */
