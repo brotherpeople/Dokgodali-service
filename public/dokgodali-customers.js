@@ -1233,12 +1233,26 @@ async function renderCustomsTab(force) {
           <td><button class="link-btn" onclick="openCustomsItemEditor(${it.code})">${escapeHtml(it.name)}</button></td>
           <td>${escapeHtml(it.hs_code || '')}</td>
           <td><div class="kw-list">${(kwByCode[it.code] || []).map((k) => `<span class="kw-chip" title="${escapeHtml(k.note || '')}">${escapeHtml(k.keyword)}<button aria-label="${escapeHtml(k.keyword)} 삭제" onclick="deleteKeyword(${k.id}, ${jsArg(k.keyword)})">×</button></span>`).join('')}
-            <input class="cust-input kw-input" placeholder="+ 키워드" onkeydown="if (event.key === 'Enter') addKeyword(${it.code}, this.value)"></div></td>
+            <button class="kw-add" title="키워드 추가" onclick="showKeywordInput(this, ${it.code})">+</button></div></td>
         </tr>`).join('') || '<tr><td colspan="4" class="cust-empty">검색 결과가 없습니다.</td></tr>'}</tbody>
       </table>
     </div>`;
 }
 
+// '+'를 누르면 그 자리에 입력칸 (Enter 추가, Esc·바깥 클릭 취소)
+function showKeywordInput(btn, code) {
+  const input = document.createElement('input');
+  input.className = 'cust-input kw-input';
+  input.placeholder = '예: t-shirt';
+  btn.replaceWith(input);
+  input.focus();
+  const restore = () => { if (input.isConnected) input.replaceWith(btn); };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') addKeyword(code, input.value);
+    if (e.key === 'Escape') restore();
+  });
+  input.addEventListener('blur', () => setTimeout(() => { if (!input.value.trim()) restore(); }, 100));
+}
 async function addKeyword(code, value) {
   const keyword = value.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!keyword) return;
@@ -1249,8 +1263,8 @@ async function addKeyword(code, value) {
   }
   await loadCustoms();
   renderCustomsTab(true);
-  const input = [...document.querySelectorAll('.customs-table tr')].find((tr) => tr.querySelector('.cust-no')?.textContent === String(code))?.querySelector('.kw-input');
-  if (input) input.focus();
+  const btn = [...document.querySelectorAll('.customs-table tr')].find((tr) => tr.querySelector('.cust-no')?.textContent === String(code))?.querySelector('.kw-add');
+  if (btn) showKeywordInput(btn, code); // 이어서 더 넣을 수 있게
 }
 async function deleteKeyword(id, keyword) {
   if (!(await uiConfirm(`'${keyword}' 키워드를 지웁니다.`, { title: '키워드를 지울까요?', okText: '지우기', danger: true }))) return;
@@ -1263,9 +1277,9 @@ async function deleteKeyword(id, keyword) {
 function openCustomsItemEditor(code) {
   const it = code != null ? customs.items.find((x) => x.code === code) : null;
   custModal(it ? `통관품목 ${it.code}` : '통관품목 추가',
-    `<label class="cust-field"><span>번호<small>운송사 목록의 번호</small></span><input class="form-control" data-ci="code" type="number" value="${it ? it.code : ''}" ${it ? 'disabled' : ''}></label>
-     <label class="cust-field"><span>통관품목명<small>예: 디지털/공구> 컴퓨터</small></span><input class="form-control" data-ci="name" value="${escapeHtml(it ? it.name : '')}"></label>
-     <label class="cust-field"><span>HS 코드 앞자리</span><input class="form-control" data-ci="hs_code" value="${escapeHtml(it ? it.hs_code || '' : '')}"></label>
+    `<label class="ci-field"><span>번호</span><input class="form-control" data-ci="code" type="number" placeholder="운송사 통관품목 목록의 번호 (예: 445)" value="${it ? it.code : ''}" ${it ? 'disabled' : ''}></label>
+     <label class="ci-field"><span>통관품목명</span><input class="form-control" data-ci="name" placeholder="대분류> 품목 (예: 디지털/공구> 컴퓨터)" value="${escapeHtml(it ? it.name : '')}"></label>
+     <label class="ci-field"><span>HS 코드 앞자리</span><input class="form-control" data-ci="hs_code" placeholder="숫자 4~6자리 (예: 8471), 모르면 비워 두기" value="${escapeHtml(it ? it.hs_code || '' : '')}"></label>
      ${it ? `<label class="cust-radio"><input type="checkbox" data-ci="active" ${it.active ? 'checked' : ''}> 사용 중 (운송사 목록에서 빠지면 끄기)</label>` : ''}`,
     `<button class="btn btn-primary btn-sm" onclick="saveCustomsItem(${it ? it.code : 'null'})">저장</button>`);
 }

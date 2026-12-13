@@ -26,6 +26,7 @@ header .header-inner { max-width: none; padding-left: 32px; padding-right: 32px;
 .cust-input { height: 28px; border: 1px solid var(--sheet-line); border-radius: 4px; padding: 2px 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
 .cust-input:focus { outline: none; border-color: var(--sheet-sel); }
 .cust-search { width: 200px; }
+.customs-search { width: 380px; max-width: 100%; }
 .cust-count { font-size: 12px; color: var(--faint); margin-left: 4px; }
 .cust-help { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
 .cust-empty { padding: 24px; text-align: center; color: var(--faint); }
@@ -155,3 +156,14 @@ body.is-col-dragging, body.is-col-dragging * { cursor: grabbing !important; user
 #angebot-modal { z-index: 150; }
 .rd-code { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #e8f5ee; color: #15803d; font-size: var(--fs-caption); }
 .rd-code.is-none { background: #fdeaea; color: var(--red); }
+
+/* 통관품목 편집: 배송 신청서처럼 이름이 칸 안에 있다가 누르면 왼쪽 위로 */
+.ci-field { position: relative; display: block; margin-bottom: 10px; }
+.ci-field > span { position: absolute; top: 25px; left: 13px; right: 13px; color: var(--muted); font-size: var(--fs-body); line-height: 1.2; transform: translateY(-50%); pointer-events: none; transition: top .15s ease, font-size .15s ease, color .15s ease; }
+.ci-field .form-control { height: 50px; padding-top: 20px; padding-bottom: 4px; }
+.ci-field .form-control:not(:focus)::placeholder { color: transparent; }
+.ci-field .form-control::placeholder { color: var(--faint); }
+.ci-field:focus-within > span, .ci-field:has(.form-control:not(:placeholder-shown)) > span { top: 14px; font-size: var(--fs-caption); font-weight: var(--fw-medium); }
+.ci-field:focus-within > span { color: var(--accent-dark); }
+.kw-add { width: 22px; height: 22px; padding: 0; border: 1px dashed var(--border-strong); border-radius: 4px; background: none; color: var(--muted); cursor: pointer; line-height: 1; }
+.kw-add:hover { border-style: solid; color: var(--text); background: var(--surface-subtle); }
