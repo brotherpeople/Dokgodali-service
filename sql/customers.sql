@@ -176,7 +176,8 @@ begin
   if new.stage_id is distinct from old.stage_id then
     new.stage_changed_at := now();
   end if;
-  if new.type = 'delivery' and new.case_start is not null and new.case_no is not distinct from old.case_no then
+  if new.type = 'delivery' and new.case_start is not null and new.case_no is not distinct from old.case_no
+     and new.payload is distinct from old.payload then -- 신청서(박스 수)가 바뀔 때만
     v_old := new.case_end - new.case_start + 1;
     v_new := case_count(new.type, new.payload);
     if v_new < v_old then
@@ -193,9 +194,6 @@ begin
       end if;
     end if;
     new.case_no := case_label(new.type, new.case_start, new.case_end);
-  elsif new.case_no is distinct from old.case_no and new.case_start is not distinct from old.case_start then
-    new.case_start := null; -- 관리자가 번호를 직접 고치면 자동 범위 관리에서 뺀다
-    new.case_end := null;
   end if;
   return new;
 end;
@@ -310,6 +308,106 @@ $$;
 revoke all on function assign_case_no(text) from public, anon;
 grant execute on function assign_case_no(text) to authenticated;
 
+-- 번호 글자 → 범위. 'K0094' → 94~94, 'K0287-93' → 287~293, 'K0087-101' → 87~101, '2169' → 2169. 못 읽으면 null.
+create or replace function parse_case_no(p_type text, p_text text, out o_start int, out o_end int)
+language plpgsql
+immutable
+as $$
+declare
+  m text[];
+  a text;
+  b text;
+begin
+  if p_type = 'delivery' then
+    m := regexp_match(upper(btrim(coalesce(p_text, ''))), '^K?(\d{1,6})(?:\s*[-~]\s*(\d{1,6}))?$');
+  else
+    m := regexp_match(btrim(coalesce(p_text, '')), '^(\d{1,6})(?:\s*[-~]\s*(\d{1,6}))?$');
+  end if;
+  if m is null then
+    return;
+  end if;
+  a := m[1];
+  b := m[2];
+  o_start := a::int;
+  if b is null then
+    o_end := o_start;
+  elsif length(b) < length(a) then
+    o_end := (left(a, length(a) - length(b)) || b)::int; -- 끝자리만 적은 경우 (K0287-93)
+  else
+    o_end := b::int;
+  end if;
+  if o_end < o_start then
+    o_start := null;
+    o_end := null;
+  end if;
+end;
+$$;
+
+-- 관리자가 번호 칸을 고칠 때. 다른 건과 겹치면 겹치는 건부터 뒤로 민다
+-- (94를 주면 기존 94는 95로, 95가 있으면 그것도 96으로 … 빈 번호를 만나면 멈춘다).
+create or replace function set_case_no(p_id text, p_case_no text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  r requests%rowtype;
+  v_start int;
+  v_end int;
+  v_cursor int;
+  v_shift int;
+  v_moved int := 0;
+  o record;
+  chain jsonb := '[]'::jsonb;
+  i int;
+begin
+  if not is_admin() then
+    raise exception 'admin only';
+  end if;
+  select * into r from requests where id = p_id for update;
+  if not found then
+    raise exception 'request not found';
+  end if;
+  if btrim(coalesce(p_case_no, '')) = '' then
+    update requests set case_no = null, case_start = null, case_end = null where id = p_id;
+    return jsonb_build_object('case_no', null, 'moved', 0);
+  end if;
+  select o_start, o_end into v_start, v_end from parse_case_no(r.type, p_case_no);
+  if v_start is null then
+    raise exception 'invalid_case_no';
+  end if;
+  -- 밀어야 할 건들을 앞에서부터 모은다
+  v_cursor := v_end;
+  for o in
+    select id, type, case_start, case_end from requests
+    where type = r.type and id <> p_id and case_start is not null and case_end >= v_start
+    order by case_start
+    for update
+  loop
+    exit when o.case_start > v_cursor;
+    v_shift := v_cursor - o.case_start + 1;
+    chain := chain || jsonb_build_object('id', o.id, 's', o.case_start + v_shift, 'e', o.case_end + v_shift);
+    v_cursor := o.case_end + v_shift;
+  end loop;
+  -- 고유 번호 충돌을 피하려고 자기 번호를 먼저 비우고, 뒤에서부터 옮긴다
+  update requests set case_no = null where id = p_id;
+  for i in reverse jsonb_array_length(chain) - 1 .. 0 loop
+    update requests set
+      case_start = (chain -> i ->> 's')::int,
+      case_end = (chain -> i ->> 'e')::int,
+      case_no = case_label(r.type, (chain -> i ->> 's')::int, (chain -> i ->> 'e')::int)
+    where id = chain -> i ->> 'id';
+    v_moved := v_moved + 1;
+  end loop;
+  update requests set case_start = v_start, case_end = v_end, case_no = case_label(r.type, v_start, v_end) where id = p_id;
+  update case_counters set last = greatest(last, (select max(case_end) from requests where type = r.type)) where type = r.type;
+  return jsonb_build_object('case_no', case_label(r.type, v_start, v_end), 'moved', v_moved);
+end;
+$$;
+revoke all on function set_case_no(text, text) from public, anon;
+grant execute on function set_case_no(text, text) to authenticated;
+
 -- 9) 권한: 관리자만
 alter table request_stages enable row level security;
 drop policy if exists "관리자만 진행 상태 목록" on request_stages;
@@ -317,6 +415,10 @@ create policy "관리자만 진행 상태 목록" on request_stages for all to a
 alter table case_counters enable row level security;
 drop policy if exists "관리자만 번호 카운터" on case_counters;
 create policy "관리자만 번호 카운터" on case_counters for all to authenticated using (is_admin()) with check (is_admin());
+
+-- 관리자가 직접 추가한 건(id가 man-으로 시작)만 지울 수 있다
+drop policy if exists "관리자만 직접 추가한 건 삭제" on requests;
+create policy "관리자만 직접 추가한 건 삭제" on requests for delete to authenticated using (is_admin() and id like 'man-%');
 
 comment on table request_stages is '진행 상태 목록 (배송·이사별). auto_key: 자동 전환 대상';
 comment on table case_counters is '고객 번호 카운터: 마지막으로 쓴 번호 (배송 K번호, 이사 번호)';
