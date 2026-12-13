@@ -429,9 +429,10 @@ alter table sheet_settings enable row level security;
 drop policy if exists "관리자만 시트 설정" on sheet_settings;
 create policy "관리자만 시트 설정" on sheet_settings for all to authenticated using (is_admin()) with check (is_admin());
 
--- 관리자가 직접 추가한 건(id가 man-으로 시작)만 지울 수 있다
+-- 관리자는 상세 팝업에서 건을 지울 수 있다 (신청서로 들어온 건 포함. 수정 이력도 함께 지워진다)
 drop policy if exists "관리자만 직접 추가한 건 삭제" on requests;
-create policy "관리자만 직접 추가한 건 삭제" on requests for delete to authenticated using (is_admin() and id like 'man-%');
+drop policy if exists "관리자만 요청 삭제" on requests;
+create policy "관리자만 요청 삭제" on requests for delete to authenticated using (is_admin());
 
 comment on table request_stages is '진행 상태 목록 (배송·이사별). auto_key: 자동 전환 대상';
 comment on table case_counters is '고객 번호 카운터: 마지막으로 쓴 번호 (배송 K번호, 이사 번호)';

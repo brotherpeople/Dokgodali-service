@@ -70,7 +70,7 @@ const custPayload = (r) => r.payload || {};
 function custAllCols(type = cust.type) {
   const conf = cust.settings[type] || {};
   const labels = conf.labels || {};
-  const base = [{ key: '__case', label: type === 'delivery' ? '박스 번호' : '고객번호' }, ...CUST_COLUMNS[type], { key: '__link', label: '다른 신청', readonly: true }];
+  const base = [{ key: '__case', label: type === 'delivery' ? '박스 번호' : '고객번호' }, ...CUST_COLUMNS[type]];
   const extra = (conf.columns || []).map((c) => ({ key: c.key, label: c.label, type: c.kind === 'date' ? 'date' : undefined, custom: true }));
   const all = [...base, ...extra].map((c) => ({ ...c, label: labels[c.key] || c.label }));
   // 관리자가 끌어서 바꾼 순서 (order에 없는 열은 원래 순서대로 뒤에)
@@ -91,16 +91,8 @@ async function saveSheetSettings(type = cust.type) {
 function custAuto(r, col) {
   return col.auto ? String(col.auto(r, custPayload(r)) ?? '') : '';
 }
-// 같은 이메일의 다른 건 (배송 ↔ 이사 포함)
-function custLinked(r) {
-  const e = custEmail(r);
-  if (!e) return '';
-  return state.requests.filter((x) => x.id !== r.id && custEmail(x) === e)
-    .map((x) => `${x.type === 'moving' ? '이사' : '배송'} ${x.case_no || '번호 없음'}`).join(', ');
-}
 function custValue(r, col) {
   if (col.key === '__case') return r.case_no || '';
-  if (col.key === '__link') return custLinked(r);
   const admin = r.admin_fields || {};
   if (admin[col.key] != null && admin[col.key] !== '') return String(admin[col.key]);
   return custAuto(r, col);
@@ -208,8 +200,11 @@ async function renderCustomersTab(force) {
     const attrs = `data-id="${escapeHtml(r.id)}" data-key="${c.key}" tabindex="-1"`;
     if (c.key === '__stage') return `<td class="c-stage${sel}" ${attrs}>${stageChip(stageById[r.stage_id])}</td>`;
     const v = custValue(r, c);
+    if (c.key === '__case') {
+      return `<td class="c-no${sel}" ${attrs}><span class="c-no-text">${escapeHtml(v)}</span><button class="open-btn" title="신청 내용 보기" onclick="event.stopPropagation(); openCustomerDetail(${jsArg(r.id)})">열기</button></td>`;
+    }
     const overridden = (r.admin_fields || {})[c.key] != null && (r.admin_fields || {})[c.key] !== '' && custAuto(r, c) !== '';
-    return `<td class="${c.key === '__case' ? 'c-no' : c.key === '__link' ? 'c-link' : ''}${c.wide ? ' c-wide' : ''}${overridden ? ' is-override' : ''}${sel}" ${attrs} title="${escapeHtml(overridden ? `${v} (신청서: ${custAuto(r, c) || '없음'})` : v)}">${escapeHtml(c.type === 'date' ? custDate(v) : v)}</td>`;
+    return `<td class="${c.key === '__case' ? 'c-no' : ''}${c.wide ? ' c-wide' : ''}${overridden ? ' is-override' : ''}${sel}" ${attrs} title="${escapeHtml(overridden ? `${v} (신청서: ${custAuto(r, c) || '없음'})` : v)}">${escapeHtml(c.type === 'date' ? custDate(v) : v)}</td>`;
   };
 
   root.innerHTML = `
@@ -224,15 +219,15 @@ async function renderCustomersTab(force) {
       ${hiddenCols.length ? `<button class="tb-btn" onclick="openHiddenMenu(this)">숨긴 열 ${hiddenCols.length}개</button>` : ''}
     </div>
     <div class="cust-sheet" id="cust-sheet">
-      <table class="sheet" style="width:${cols.reduce((sum, c) => sum + custWidth(c), 0) + 28 + 36}px">
-        <colgroup>${cols.map((c) => `<col data-col="${c.key}" style="width:${custWidth(c)}px">`).join('')}<col style="width:28px"><col style="width:36px"></colgroup>
+      <table class="sheet" style="width:${cols.reduce((sum, c) => sum + custWidth(c), 0) + 36}px">
+        <colgroup>${cols.map((c) => `<col data-col="${c.key}" style="width:${custWidth(c)}px">`).join('')}<col style="width:36px"></colgroup>
         <thead><tr>${cols.map((c) => {
           const active = (view.sort && view.sort.key === c.key && !(c.key === '__case' && view.sort.dir === 1)) || !custFilterEmpty((view.filters || {})[c.key]);
           return `<th data-col="${c.key}" class="${active ? 'is-active' : ''}"><button class="th-btn" onclick="openColMenu(${jsArg(c.key)})">${escapeHtml(c.label)}${view.sort && view.sort.key === c.key && !(c.key === '__case' && view.sort.dir === 1) ? (view.sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button><span class="th-resize" data-resize="${c.key}"></span></th>`;
-        }).join('')}<th class="c-del"></th><th class="c-add"><button title="열 추가" onclick="addCustomColumn()">＋</button></th></tr></thead>
+        }).join('')}<th class="c-add"><button title="열 추가" onclick="addCustomColumn()">＋</button></th></tr></thead>
         <tbody>
-          ${rows.map((r) => `<tr>${cols.map((c) => cell(r, c)).join('')}<td class="c-del">${r.id.startsWith('man-') ? `<button title="이 행 삭제" onclick="deleteCustomerRow(${jsArg(r.id)})">×</button>` : ''}</td><td class="c-add"></td></tr>`).join('')}
-          <tr class="sheet-add"><td colspan="${cols.length + 2}"><button onclick="addCustomerRow()">＋ 새로 만들기</button></td></tr>
+          ${rows.map((r) => `<tr>${cols.map((c) => cell(r, c)).join('')}<td class="c-add"></td></tr>`).join('')}
+          <tr class="sheet-add"><td colspan="${cols.length + 1}"><button onclick="addCustomerRow()">＋ 새로 만들기</button></td></tr>
         </tbody>
       </table>
     </div>`;
@@ -293,7 +288,7 @@ function custSheetKey(e) {
     else custStartEdit(td);
     return;
   }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && td.dataset.key !== '__stage' && td.dataset.key !== '__link') {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && td.dataset.key !== '__stage') {
     e.preventDefault();
     custSave(td, '');
     return;
@@ -399,11 +394,122 @@ async function addCustomerRow() {
 
 async function deleteCustomerRow(id) {
   const r = state.requests.find((x) => x.id === id);
-  if (!(await uiConfirm(`${r && r.case_no ? r.case_no + ' ' : ''}${r ? custValue(r, { key: 'name', auto: (x) => x.customer_name }) : ''} 행을 지웁니다. 되돌릴 수 없습니다.`, { title: '이 행을 지울까요?', okText: '지우기', danger: true }))) return;
+  const label = `${r && r.case_no ? r.case_no + ' ' : ''}${r ? custValue(r, CUST_COLUMNS[r.type][0]) : ''}`.trim();
+  const fromForm = r && !id.startsWith('man-');
+  if (!(await uiConfirm(`${label} 건을 지웁니다.${fromForm ? '\n고객이 보낸 신청 내용도 함께 지워지며' : ''} 되돌릴 수 없습니다.`, { title: '이 건을 지울까요?', okText: '지우기', danger: true }))) return;
   const { error } = await sb.from('requests').delete().eq('id', id);
   if (error) return uiAlert('삭제 오류: ' + error.message);
+  closeCustModal();
   await loadDataFromSupabase();
   renderCustomersTab(true);
+  showToast('지웠습니다.');
+}
+
+// ---- 상세 팝업: 번호 칸의 '열기' (스케줄 페이지 '신규 요청'의 상세와 같은 내용) ----
+function openCustomerDetail(id) {
+  const r = state.requests.find((x) => x.id === id);
+  if (!r) return;
+  const name = custValue(r, CUST_COLUMNS[r.type][0]);
+  const created = r.created_at ? new Date(r.created_at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const body = r.id.startsWith('man-')
+    ? `<p class="rd-muted">관리자가 직접 추가한 건이라 신청서 내용이 없습니다.</p>`
+    : custDetailHtml(r);
+  custModal(
+    `${r.type === 'moving' ? '이사' : '한국배송'} ${escapeHtml(r.case_no || '')} · ${escapeHtml(name || '-')}`,
+    `<div class="rd-muted" style="margin-bottom:8px">${r.id.startsWith('man-') ? '직접 추가' : '신청'} ${escapeHtml(created)}${r.edit_count ? ` · 고객이 ${r.edit_count}회 수정` : ''}</div>${body}`,
+    `<button class="btn btn-danger-outline btn-sm" style="margin-right:auto" onclick="deleteCustomerRow(${jsArg(r.id)})">삭제</button><button class="btn btn-secondary btn-sm" onclick="closeCustModal()">닫기</button>`,
+  );
+  document.querySelector('#cust-modal .modal-dialog').classList.add('cust-detail');
+}
+
+const custIsHttp = (url) => /^https?:\/\//i.test(String(url || '').trim());
+function custDetailRow(label, value) {
+  return value === undefined || value === null || value === '' ? '' : `<div class="request-detail-row"><span>${label}</span><strong>${value}</strong></div>`;
+}
+// 고객이 적은 값이 그대로 들어오므로 전부 escapeHtml을 거친다.
+function custDetailHtml(r) {
+  const p = r.payload || {};
+  const e = escapeHtml;
+  if (r.type === 'moving') {
+    const timeLabel = { morning: '오전 (08:00~12:00)', afternoon: '오후 (12:00~17:00)', evening: '저녁 (17:00~20:00)' }[p.movingTime] || p.movingTime;
+    return `<div class="rd"><section class="rd-group">${[
+      custDetailRow('이사 예정일', p.movingDate && e(`${p.movingDate} · ${timeLabel || ''}`)),
+      custDetailRow('이삿짐', e((p.items || []).map((i) => `${i.name} ${i.qty}개`).join(', '))),
+      custDetailRow('차량', e(p.vanModel)),
+      custDetailRow('작업 인원', p.team && e(`${p.team}명`)),
+      custDetailRow('상차지', p.originAddress && e(`${p.originAddress} (${p.originFloor}층 · 엘베 ${p.originElevator === 'yes' ? '있음' : '없음'})`)),
+      custDetailRow('하차지', p.destTBD ? '미정' : (p.destAddress && e(`${p.destAddress} (${p.destFloor}층 · 엘베 ${p.destElevator === 'yes' ? '있음' : '없음'})`))),
+      custDetailRow('견적 금액', p.total != null && `€${Number(p.total).toFixed(2)}`),
+      custDetailRow('이름', e(r.customer_name)),
+      custDetailRow('연락처', e(r.customer_phone)),
+      custDetailRow('이메일', e(r.customer_email)),
+    ].join('')}</section></div>`;
+  }
+  const euro = (n) => (n != null && n !== '' ? `€${Number(n).toFixed(2)}` : '-');
+  const day = (d) => {
+    if (!d) return '';
+    const t = new Date(d + 'T00:00:00');
+    return isNaN(t) ? d : `${t.getMonth() + 1}/${t.getDate()}(${'일월화수목금토'[t.getDay()]})`;
+  };
+  const CATEGORY = { health: '건강기능식품', formula: '분유', alcohol: '주류' };
+  const boxes = p.boxes || [];
+  const t = p.quoteTotals || {};
+  const items = boxes.flatMap((b) => b.items || []);
+  const region = p.pickupRegion ? `${p.pickupRegion.zip || ''} ${p.pickupRegion.city || ''}`.trim() : '';
+  const customsLabel = { ecommerce: '전자상거래', general: '일반통관' }[p.customsType] || p.customsType || '-';
+  const stat = (label, value, sub) => `<div><dt>${label}</dt><dd>${value}${sub ? `<small>${sub}</small>` : ''}</dd></div>`;
+  const summary = `<dl class="rd-summary">
+    ${stat('픽업', e([day(p.scheduleDate), p.methodName].filter(Boolean).join(' ') || '-'), [e([p.scheduleTime, p.method === 'region' && region].filter(Boolean).join(' · ')), ...(p.scheduleAlternatives || []).map((a, i) => e(`${i + 2}순위 ${[day(a.date), a.time].filter(Boolean).join(' ')}`))].filter(Boolean).join('<br>'))}
+    ${stat('예상 배송비', euro(p.estimatedTotal))}
+    ${stat('화물', boxes.length ? `${boxes.length}박스 · ${e(p.chargeableKg)}kg` : '-', boxes.length ? `신고가 ${euro(p.declaredTotal)}` : '')}
+    ${stat('통관', e(customsLabel), p.deliveryUndecided ? '' : e(p.customsCode || '고유부호 없음'))}
+  </dl>`;
+  const link = (url, label) => (custIsHttp(url) ? `<a href="${e(url)}" target="_blank" rel="noopener">${label}</a>` : url ? `${label}: ${e(url)}` : '');
+  const Caution = window.DokgodaliCaution;
+  const boxRows = boxes.map((b, i) => {
+    const q = b.quote || {};
+    const flags = [q.isOverweight && '중량 초과', q.isOversize && '규격 초과', b.carrier && '캐리어'].filter(Boolean).join(', ');
+    const itemLines = (b.items || []).map((it) => {
+      const extra = [it.brand, it.color, it.size].filter((v) => v && String(v).trim() !== '-').join(', ');
+      const links = [link(it.productUrl, '상품'), link(it.imageUrl, '이미지')].filter(Boolean).join(' · ');
+      const category = CATEGORY[it.category];
+      const cautions = Caution ? (it.cautionFlags || Caution.match(it.nameEn)).map((k) => `<span class="rd-flag rd-caution">${Caution.LABELS[k]}</span>`).join('') : '';
+      return `${cautions}${category ? `[${category}] ` : ''}${e(it.nameEn)}${extra ? ` (${e(extra)})` : ''} ×${e(it.quantity)}, ${euro(it.unitPrice)}${it.isNew ? ', 신상품' : ''}${links ? ' — ' + links : ''}`;
+    }).join('<br>');
+    return `<tr class="rd-box"><td>${i + 1}. ${e(b.length)}×${e(b.width)}×${e(b.height)}cm${flags ? `<span class="rd-flag">${flags}</span>` : ''}</td><td class="rd-num rd-weight">${e(b.weight)}kg</td><td class="rd-num">${e(q.chargeable)}kg</td><td class="rd-num">${euro(q.total)}</td></tr>`
+      + (itemLines ? `<tr class="rd-items"><td colspan="4">${itemLines}</td></tr>` : '');
+  }).join('');
+  const boxSection = boxes.length
+    ? `<section class="rd-group"><h4 class="rd-gtitle">박스 ${boxes.length}개 · 물품 ${items.length}종</h4><table class="rd-boxes"><tr><th>규격</th><th class="rd-num rd-weight">실중량</th><th class="rd-num">청구</th><th class="rd-num">운임</th></tr>${boxRows}</table></section>`
+    : '';
+  const line = (text, muted = true) => (text ? `<p${muted ? ' class="rd-muted"' : ''}>${text}</p>` : '');
+  const pickup = p.method === 'dropoff'
+    ? line('접수처 방문', false)
+    : line(e(p.pickupAddress || region || '-'), false) + line(p.pickupKlingel && `초인종 ${e(p.pickupKlingel)}`);
+  const recipientName = [p.recipientNameKo, p.recipientNameEn && `(${p.recipientNameEn})`].filter(Boolean).join(' ');
+  const destination = p.deliveryUndecided
+    ? line('미정', false)
+    : line(e(recipientName || '-'), false)
+      + line(e([p.recipientPhone, p.recipientEmail].filter(Boolean).join(' · ')))
+      + line(e(`${p.deliveryZip || ''} ${p.deliveryAddress || ''} ${p.deliveryAddressDetail || ''}`.trim()))
+      + line(e([p.deliveryAddressEn, p.deliveryAddressDetailEn].filter(Boolean).join(', ')));
+  const applicant = line(e([r.customer_name, p.customerNameEn && `(${p.customerNameEn})`].filter(Boolean).join(' ') || '-'), false)
+    + line(e([r.customer_phone, p.kakaoId && `카톡 ${p.kakaoId}`].filter(Boolean).join(' · ')))
+    + line(e(r.customer_email))
+    + (p.pickupSameAsCustomer === false ? line(e(p.customerAddress)) : '')
+    + line(p.entryDate && `한국 입국일 ${e(p.entryDate)}`);
+  const people = `<section class="rd-group"><h4 class="rd-gtitle">주소</h4><div class="rd-columns">
+    <div><h5 class="rd-sub">픽업지</h5>${pickup}</div>
+    <div><h5 class="rd-sub">한국 배송지</h5>${destination}</div>
+    <div><h5 class="rd-sub">신청인</h5>${applicant}</div>
+  </div></section>`;
+  const feeRows = [['기본 운임', t.base], ['규격 초과', t.oversize], ['중량 초과', t.overweight], ['캐리어', t.carrier], ['멀티 화물', t.multiBox], ['이삿짐 통관', t.movingCustoms], ['픽업비', p.methodFee]]
+    .filter(([, v]) => v > 0)
+    .map(([k, v]) => `<tr><td class="rd-muted">${k}</td><td class="rd-num">${euro(v)}</td></tr>`).join('');
+  const fees = p.estimatedTotal != null
+    ? `<section class="rd-group"><h4 class="rd-gtitle">요금</h4><table class="rd-fees">${feeRows}<tr class="rd-sum"><td>합계</td><td class="rd-num">${euro(p.estimatedTotal)}</td></tr></table></section>`
+    : '';
+  return `<div class="rd"><section class="rd-group"><h4 class="rd-gtitle">개요</h4>${summary}</section>${boxSection}${people}${fees}</div>`;
 }
 
 // ---- 진행상태 목록 (노션의 선택 속성처럼) ----
@@ -689,7 +795,7 @@ function openColMenu(key) {
       ${fixed ? '' : `<button class="cm-icon" title="열 숨기기" onclick="hideColumn(${jsArg(key)})">${CUST_ICONS.eyeOff}</button>`}
       ${col.custom ? `<button class="cm-icon cm-danger" title="열 삭제" onclick="deleteCustomColumn(${jsArg(key)})">${CUST_ICONS.trash}</button>` : ''}
     </div>
-    ${col.readonly && key !== '__link' ? '' : `<div class="cm-sec"><div class="cm-label">필터</div>${filterHtml}</div>`}
+    ${col.readonly ? '' : `<div class="cm-sec"><div class="cm-label">필터</div>${filterHtml}</div>`}
     ${key === '__stage' ? `<div class="cm-sec"><button onclick="openStageEditor()">상태 목록 편집</button></div>` : ''}`;
   const dates = [pop.querySelector('.cm-from'), pop.querySelector('.cm-to')];
   if (dates[0]) dates.forEach((el) => el.addEventListener('change', () => setColFilter(key, { from: dates[0].value, to: dates[1].value }, true)));
