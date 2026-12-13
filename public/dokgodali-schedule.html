@@ -12,6 +12,7 @@
 <script src="dokgodali-export.js"></script>
 <script src="dokgodali-delivery-pricing.js"></script>
 <script src="dokgodali-angebot.js"></script>
+<script src="dokgodali-customers.js"></script>
 <link rel="stylesheet" href="dokgodali-schedule.css">
 <!-- 아이폰에서 "홈 화면에 추가"로 설치해야 웹 푸시가 동작하기 때문에 PWA로 설치 가능하게 만든다 -->
 <link rel="manifest" href="manifest.json">
@@ -167,6 +168,8 @@
       <button class="admin-tab-btn" id="admin-tab-worklog-btn" onclick="switchAdminTab('worklog')">근무시간 승인</button>
       <button class="admin-tab-btn" id="admin-tab-requests-btn" onclick="switchAdminTab('requests')">신규 요청<span id="admin-requests-badge" class="hidden"></span></button>
       <button class="admin-tab-btn" id="admin-tab-crew-btn" onclick="switchAdminTab('crew')">크루 관리</button>
+      <button class="admin-tab-btn" id="admin-tab-customers-btn" onclick="switchAdminTab('customers')">고객 관리</button>
+      <button class="admin-tab-btn" id="admin-tab-customs-btn" onclick="switchAdminTab('customs')">통관 번호</button>
     </div>
 
     <!-- 대시보드: 위에 숫자 카드 3개, 아래에 완료(어제) | 오늘 | 예정(옆으로 넘기면 30일 뒤까지) -->
@@ -232,6 +235,10 @@
         <div id="admin-worklog-missing-list"></div>
       </div>
     </div>
+
+    <!-- 고객 관리 · 통관 번호: dokgodali-customers.js가 그린다 -->
+    <div id="admin-customers-section" class="hidden"></div>
+    <div id="admin-customs-section" class="hidden"></div>
 
     <div id="admin-requests-section" class="hidden">
       <div id="admin-requests-pending-list"></div>
@@ -1208,11 +1215,15 @@ function renderApp() {
     document.getElementById('admin-requests-section').classList.toggle('hidden', state.adminTab !== 'requests');
     document.getElementById('admin-crew-section').classList.toggle('hidden', state.adminTab !== 'crew');
     document.getElementById('admin-dispatch-section').classList.toggle('hidden', state.adminTab !== 'dispatch');
+    document.getElementById('admin-customers-section').classList.toggle('hidden', state.adminTab !== 'customers');
+    document.getElementById('admin-customs-section').classList.toggle('hidden', state.adminTab !== 'customs');
     document.getElementById('admin-tab-dashboard-btn').classList.toggle('active', state.adminTab === 'dashboard');
     document.getElementById('admin-tab-dispatch-btn').classList.toggle('active', state.adminTab === 'dispatch');
     document.getElementById('admin-tab-worklog-btn').classList.toggle('active', state.adminTab === 'worklog');
     document.getElementById('admin-tab-requests-btn').classList.toggle('active', state.adminTab === 'requests');
     document.getElementById('admin-tab-crew-btn').classList.toggle('active', state.adminTab === 'crew');
+    document.getElementById('admin-tab-customers-btn').classList.toggle('active', state.adminTab === 'customers');
+    document.getElementById('admin-tab-customs-btn').classList.toggle('active', state.adminTab === 'customs');
     if (state.adminTab === 'dashboard') {
       renderAdminDashboard();
     } else if (state.adminTab === 'worklog') {
@@ -1221,6 +1232,10 @@ function renderApp() {
       renderAdminRequestsTab();
     } else if (state.adminTab === 'crew') {
       renderAdminCrewTab();
+    } else if (state.adminTab === 'customers') {
+      renderCustomersTab();
+    } else if (state.adminTab === 'customs') {
+      renderCustomsTab();
     } else {
       renderAdminCalendar();
       renderAdminSelectedDateSchedules();
@@ -1428,6 +1443,10 @@ async function exportRequestXlsx(id) {
   link.download = `대량등록_${name}_${ymd}.xlsx`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  // 진행 상태를 '엑셀 업로드'로 (이미 더 뒤 단계면 그대로)
+  const { error: stageError } = await sb.rpc('advance_request_stage', { p_id: id, p_auto_key: 'excel' });
+  if (stageError) console.warn('진행 상태 변경 실패:', stageError.message);
+  else loadDataFromSupabase(true);
 }
 async function setQuoteIssued(id, issued) {
   const ok = issued
@@ -1493,7 +1512,7 @@ async function openAngebotEditor(id) {
   // 발행을 취소했다가 다시 여는 경우엔 저장해 둔 내용을, 처음이면 신청서에서 만든 내용을 쓴다.
   const data = r.angebot
     ? JSON.parse(JSON.stringify(r.angebot))
-    : window.DokgodaliAngebot.fromDeliveryRequest(r, settings, { number: r.angebot_no || '', customerNo: r.customer_no || '' });
+    : window.DokgodaliAngebot.fromDeliveryRequest(r, settings, { number: r.angebot_no || '', customerNo: r.case_no || '' });
   delete data.settings;
   angebotDraft = { id, data, settings };
   document.getElementById('angebot-modal-title').textContent = r.angebot_no ? `견적서 발행 · ${r.angebot_no}` : '견적서 발행';
