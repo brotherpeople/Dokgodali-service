@@ -11,6 +11,7 @@ button { cursor: pointer; }
 .page { max-width: 1360px; margin: 0 auto; padding: 0 40px 80px; }
 
 /* Topbar */
+.topbar-tools { display: flex; align-items: center; gap: 14px; }
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 26px 0; gap: 20px; }
 .brand { display: flex; align-items: center; gap: 16px; text-decoration: none; color: inherit; }
 .brand-logo { display: block; height: 40px; width: auto; }
@@ -23,9 +24,9 @@ button { cursor: pointer; }
 .steps { display: flex; gap: 16px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); margin-bottom: 24px; }
 .step { flex: 1; display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 10px; border: 1px solid transparent; background: transparent; text-align: left; color: inherit; }
 .step:not([disabled]) { cursor: pointer; }
-.step-icon { flex: 0 0 auto; width: 50px; height: 50px; display: grid; place-items: center; border-radius: 10px; background: #bfbfbf; color: #8d8d8d; }
+.step-icon { flex: 0 0 auto; width: 50px; height: 50px; display: grid; place-items: center; border-radius: 10px; background: var(--step-off-bg); color: var(--step-off-fg); }
 .step-icon svg { width: 24px; height: 24px; }
-.step.active .step-icon { background: var(--accent); color: #fff; }
+.step.active .step-icon { background: var(--accent); color: var(--on-accent); }
 .step-title, .step-desc { display: block; }
 .step-title { font-size: var(--fs-title); font-weight: var(--fw-bold); color: var(--faint); }
 .step.active .step-title, .step.done .step-title { color: var(--text); }
@@ -59,7 +60,7 @@ textarea { min-height: 88px; resize: vertical; }
 /* 버튼 */
 .actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 30px; }
 .btn { border: 1px solid transparent; border-radius: 10px; padding: 16px 20px; font-size: var(--fs-title); font-weight: var(--fw-bold); cursor: pointer; transition: .15s ease; }
-.btn-primary { flex: 1; background: var(--accent); color: #fff; }
+.btn-primary { flex: 1; background: var(--accent); color: var(--on-accent); }
 .btn-primary:hover { background: var(--accent-dark); }
 .btn-secondary { background: var(--bg); color: var(--text); }
 .btn-secondary:hover { background: var(--border); }

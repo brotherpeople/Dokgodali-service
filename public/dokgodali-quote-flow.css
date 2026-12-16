@@ -204,3 +204,21 @@ table.inv-items .inv-item-desc { color: #777; font-size: 10.5px; margin-top: 2px
   .van-tab { font-size: var(--fs-micro); padding: 7px 0; }
   .price-total-val { font-size: var(--fs-heading); }
 }
+
+/* 다크 모드 (라이트 값은 위 그대로) */
+:root[data-theme="dark"] {
+  --accent-dark: #8f9bff;
+  --row-hi: rgba(61, 79, 224, .2);
+  --row-hi-border: rgba(110, 125, 255, .45);
+}
+[data-theme="dark"] .step.active { background: rgba(61, 79, 224, .18); border-color: rgba(110, 125, 255, .4); }
+[data-theme="dark"] .radio-dot,
+[data-theme="dark"] .checkbox { border-color: var(--border-strong); }
+[data-theme="dark"] .checkbox,
+[data-theme="dark"] .text-input:focus { background: var(--surface-input); }
+[data-theme="dark"] .text-input:disabled,
+[data-theme="dark"] .elevator-btn.state-unknown { background: var(--surface-subtle); }
+[data-theme="dark"] .elevator-btn.state-yes,
+[data-theme="dark"] .accept-panel.confirmed { background: var(--green-light); border-color: rgba(74, 222, 128, .35); }
+[data-theme="dark"] .elevator-btn.state-no { background: rgba(245, 158, 11, .14); color: #fbbf24; border-color: rgba(245, 158, 11, .35); }
+[data-theme="dark"] .pdf-status.info { border-color: var(--row-hi-border); }

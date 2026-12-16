@@ -41,7 +41,7 @@ body { background: var(--surface); }
 
 /* Step 네비 상태색 (shared.css 셸에 이 파일의 --accent/--green을 적용) */
 .step.active { border-color: var(--accent-border); background: var(--accent-light); }
-.step.done .step-icon { background: var(--green); color: var(--surface); }
+.step.done .step-icon { background: var(--green); color: var(--on-accent); }
 
 /* 섹션 블록 (shared.css의 .section-label과 함께 쓰는 여백 컨테이너) */
 .section-block { margin-top: 32px; }
@@ -128,7 +128,7 @@ body { background: var(--surface); }
 .tip-btn { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: help; }
 .tip-btn:hover, .tip.open .tip-btn, .tip-btn:focus-visible { color: var(--accent); }
 .tip-btn svg { width: 15px; height: 15px; }
-.tip-body { display: none; position: absolute; z-index: 30; bottom: calc(100% + 8px); left: 50%; width: max-content; max-width: 260px; padding: 10px 12px; border-radius: 8px; background: var(--navy); color: var(--surface); font-size: var(--fs-caption); font-weight: var(--fw-regular); line-height: 1.55; text-align: left; white-space: normal; word-break: keep-all; box-shadow: 0 8px 24px rgb(18 22 46 / .18); transform: translateX(-50%); pointer-events: none; }
+.tip-body { display: none; position: absolute; z-index: 30; bottom: calc(100% + 8px); left: 50%; width: max-content; max-width: 260px; padding: 10px 12px; border-radius: 8px; background: var(--navy); color: var(--on-accent); font-size: var(--fs-caption); font-weight: var(--fw-regular); line-height: 1.55; text-align: left; white-space: normal; word-break: keep-all; box-shadow: 0 8px 24px rgb(18 22 46 / .18); transform: translateX(-50%); pointer-events: none; }
 .tip-start .tip-body { left: -8px; transform: none; }
 .tip.open .tip-body, .tip:has(.tip-btn:focus-visible) .tip-body { display: block; }
 @media (hover: hover) { .tip:hover .tip-body { display: block; } }
