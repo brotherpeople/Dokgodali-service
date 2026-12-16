@@ -12,6 +12,7 @@
 <script src="dokgodali-export.js"></script>
 <script src="dokgodali-delivery-pricing.js"></script>
 <script src="dokgodali-angebot.js"></script>
+<script src="dokgodali-theme.js"></script>
 <link rel="stylesheet" href="dokgodali-schedule.css">
 <!-- 아이폰에서 "홈 화면에 추가"로 설치해야 웹 푸시가 동작하기 때문에 PWA로 설치 가능하게 만든다 -->
 <link rel="manifest" href="manifest.json">
@@ -61,6 +62,7 @@
       <span id="current-user-badge" class="badge badge-navy hidden">관리자</span>
       <span id="signed-in-as" class="header-user"></span>
       <button id="btn-toggle-push" class="btn btn-secondary btn-sm" onclick="togglePushSubscription()">알림 켜기</button>
+      <button class="theme-toggle" type="button" data-theme-toggle></button>
       <button class="btn btn-danger-outline btn-sm" onclick="confirmLogout()">로그아웃</button>
     </div>
   </div>
@@ -3563,7 +3565,7 @@ function showToast(msg) {
 document.addEventListener('DOMContentLoaded', init);
 </script>
 
-<div id="azDocPaper" style="position:absolute; left:-9999px; top:0; width:800px; background:#fff; padding:32px; font-family: Pretendard, sans-serif;">
+<div id="azDocPaper" style="position:absolute; left:-9999px; top:0; width:800px; background:#fff; color:#1e293b; padding:32px; font-family: Pretendard, sans-serif;">
   <h2 style="margin:0 0 4px;">Arbeitszeitdokumentation</h2>
   <div id="azDocSubtitle" style="font-size:13px; color:#475569; margin-bottom:16px;"></div>
   <table style="width:100%; border-collapse:collapse; font-size:12.5px;">

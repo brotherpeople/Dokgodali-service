@@ -22,6 +22,7 @@
   /* 중립 */
   --bg: #eef0f9;             /* 페이지 바탕 (신청 페이지) */
   --surface: #fff;           /* 카드·입력칸 */
+  --card: var(--surface);    /* 신청 페이지 카드 (예전 이름, shared.css가 씀) */
   --surface-subtle: #f5f6fb; /* 보조 패널·표 머리 */
   --surface-input: #fafbfe;  /* 신청서 입력칸 바탕 */
   --border: #e3e5f0;
@@ -30,6 +31,9 @@
   --muted: #6b7280;          /* 보조 글씨 */
   --faint: #9aa0b4;          /* 힌트·빈 상태 */
   --navy: #12162e;           /* 상단 바·토스트 */
+  --on-accent: #fff;         /* 색 바탕(주황·남색·초록 버튼) 위 글씨 */
+  --step-off-bg: #bfbfbf;    /* 신청서 단계 아이콘(아직 안 간 단계) */
+  --step-off-fg: #8d8d8d;
 
   /* 브랜드 주황 (이사 견적 페이지는 quote-flow.css에서 파랑으로 바꿔 쓴다) */
   --accent: #e66a18;
@@ -75,3 +79,40 @@
   --radius-sm: 8px;
   --radius-md: 12px;
 }
+
+/* 다크 모드: <html data-theme="dark">는 dokgodali-theme.js가 붙인다.
+   라이트 값은 위 :root 그대로이고, 여기서는 어두운 화면에서 바뀌는 값만 덮어쓴다.
+   PDF·인쇄 문서(.invoice-paper, #azDocPaper)는 고정 색이라 영향 없음. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1220;
+  --surface: #181c2e;
+  --surface-subtle: #1f2438;
+  --surface-input: #1c2134;
+  --border: #2c3249;
+  --border-strong: #434b66;
+  --text: #e8eaf2;
+  --muted: #a3a9bd;
+  --faint: #737a94;
+  --navy: #0a0d1a;
+  --step-off-bg: #2c3249;
+  --step-off-fg: #737a94;
+
+  --accent-dark: #f39a5c;    /* 어두운 바탕에서는 글씨가 읽히도록 밝게 */
+  --accent-light: rgba(230, 106, 24, .16);
+  --accent-border: rgba(230, 106, 24, .42);
+  --green-dark: #4ade80;
+  --green-light: rgba(34, 197, 94, .14);
+  --red-dark: #f87171;
+  --red-light: rgba(239, 68, 68, .14);
+  --red-border: rgba(248, 113, 113, .4);
+  --blue: #4f86f7;
+  --blue-dark: #93b4ff;
+  --blue-light: rgba(79, 134, 247, .18);
+  --blue-border: rgba(79, 134, 247, .45);
+}
+
+/* 다크 모드 토글 버튼 (모든 페이지 공통) */
+.theme-toggle { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s; }
+.theme-toggle:hover { color: var(--text); border-color: var(--border-strong); }
+.theme-toggle svg { width: 18px; height: 18px; }
